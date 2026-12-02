@@ -93,6 +93,7 @@ experiments/    LLVM-ի հետ առանձին փորձարկումներ
 
 - [Լեզվի նկարագրությունը](specs/language.md)
 - [Շարահյուսությունը](specs/syntax.md)
+- [Մոդուլային սպեցիֆիկացիաները](specs/README.md)
 - [Գրքի բովանդակությունը](book/README.md)
 - [Աշխատանքային պլանը](work-plan.md)
 - [LLVM IR գեներացիայի պլանը](ir-codegen-plan.md)

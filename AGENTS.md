@@ -15,8 +15,9 @@ with a separate C17 runtime library.
 - `tests/`: Catch2 v3 unit tests, plus the C ABI probe. CMake builds one
   `build/tests/prunus-tests` executable and one
   `build/runtime/tests/avium-runtime-tests` executable.
-- `specs/`: formal language and syntax descriptions; these are the source of
-  truth for language rules.
+- `specs/`: formal language and syntax descriptions plus numbered per-module
+  implementation specs (`specs/README.md` is the index). `language.md` and
+  `syntax.md` are the source of truth for language rules.
 - `book/`: book sources. `book/ch03-compiler.md` is currently a writing plan,
   and `book/ch08-running.md` / `book/ch09-projects.md` are still stubs.
 - `examples/`: runnable `.bas` examples. Some are intentionally invalid
