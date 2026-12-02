@@ -129,8 +129,6 @@ RuntimeAbi(module)
 `avium_print_real`-ը և `avium_print_bool`-ը **ՉԵՆ** հայտարարվում
 `RuntimeAbi`-ում, քանի որ ներկա `Print`-ը միայն `TEXT` է ընդունում։
 Դրանք մնում են runtime-ի public ABI-ում ապագա overload-ի համար։
-`avium_sqr`-ը նույնպես runtime-ի public C helper է, բայց չի հայտարարվում,
-քանի որ `SQR`-ը ներկա լեզվի ներդրված ենթածրագիր չէ։
 
 ## 5. `RuntimeAbi`-ի դաշտերը
 

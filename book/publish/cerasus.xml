@@ -38,7 +38,6 @@
         <list name="builtins">
             <item>ABS</item>
             <item>MID</item>
-            <item>SQR</item>
             <item>STR</item>
             <item>LEN</item>
         </list>

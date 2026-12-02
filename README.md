@@ -12,7 +12,7 @@ _2026-2027 ուսումնական տարում ԵՊՀ ՏՏԿՀԿ-ում կարդ
 - Scanner-ը, parser-ը, AST-ը, անունների լուծումը և տիպերի ստուգումը
   աշխատում են և ունեն Catch2 թեստեր։
 - `avium-runtime`-ը C17 static library է՝ տեքստերի, զանգվածների, I/O-ի,
-  `NUM`/`STR`/`LEN`/`SQR`-ի և runtime սխալների համար։
+  `NUM`/`STR`/`LEN`-ի և runtime սխալների համար։
 - `IRCodeGen`-ը դեռ կմախք է. կան target layout-ը, `RuntimeAbi`-ն,
   ենթածրագրերի նախնական հայտարարումը, `main` wrapper-ը և `verifyModule`-ը,
   բայց statement-ների ու արտահայտությունների lowering-ը դեռ չկա։

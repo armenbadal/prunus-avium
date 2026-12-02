@@ -15,7 +15,6 @@ target_sources(avium-runtime
         src/errors.c
         src/errors.h
         src/io.c
-        src/numbers.c
         src/texts.c
     PUBLIC
         FILE_SET public_headers
@@ -24,7 +23,6 @@ target_sources(avium-runtime
         FILES
             include/arrays.h
             include/io.h
-            include/numbers.h
             include/texts.h)
 
 set_target_properties(avium-runtime PROPERTIES
@@ -42,7 +40,7 @@ elseif(MSVC)
     target_compile_options(avium-runtime PRIVATE /W4)
 endif()
 
-check_library_exists(m sqrt "" AVIUM_RUNTIME_HAS_LIBM)
+check_library_exists(m ldexp "" AVIUM_RUNTIME_HAS_LIBM)
 if(AVIUM_RUNTIME_HAS_LIBM)
     target_link_libraries(avium-runtime PUBLIC m)
 endif()

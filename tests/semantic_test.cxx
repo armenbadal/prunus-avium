@@ -174,7 +174,7 @@ TEST_CASE("Semantic analyzer reserves builtin subroutine names", "[semantic]")
 
 TEST_CASE("Semantic analyzer does not reserve names outside the builtin list", "[semantic]")
 {
-    const auto result = analyze({subroutine("Main"), subroutine("SQR", {}, std::nullopt, 5)});
+    const auto result = analyze({subroutine("Main"), subroutine("Maximum", {}, std::nullopt, 5)});
 
     CHECK(result.valid);
     CHECK(result.errors.empty());

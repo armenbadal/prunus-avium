@@ -85,7 +85,7 @@ TEST_CASE("AST-ը ներկայացնում է կազմական արտահայտ�
     const auto* rightNode = right.get();
     auto binary = node<Binary>(Operation::Pow, std::move(unary), std::move(right), 7);
     const auto* binaryNode = binary.get();
-    const auto apply = node<Apply>("SQR", NodeList<Expression>{std::move(binary)}, 7);
+    const auto apply = node<Apply>("Maximum", NodeList<Expression>{std::move(binary)}, 7);
     const auto quotient = node<Binary>(Operation::Quot, node<Number>(4.0, 8),
         node<Number>(2.0, 8), 8);
     const auto concatenation = node<Binary>(Operation::Conc, node<Text>("a", 9),
@@ -98,7 +98,7 @@ TEST_CASE("AST-ը ներկայացնում է կազմական արտահայտ�
     CHECK(binaryNode->_operation == Operation::Pow);
     CHECK(binaryNode->_left.get() == unaryNode);
     CHECK(binaryNode->_right.get() == rightNode);
-    CHECK(apply->_callee == "SQR");
+    CHECK(apply->_callee == "Maximum");
     REQUIRE(apply->_arguments.size() == 1);
     CHECK(apply->_arguments.front().get() == binaryNode);
     CHECK(quotient->_operation == Operation::Quot);

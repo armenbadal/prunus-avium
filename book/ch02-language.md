@@ -889,7 +889,7 @@ Subscript      = Factor [ '[' Expression ']' ].
 
 ```cerasus
 Input()       ' արգումենտ չկա
-SQR(2)        ' մեկ արգումենտ
+STR(2)        ' մեկ արգումենտ
 Maximum(x, y) ' երկու արգումենտ
 ```
 

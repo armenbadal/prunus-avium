@@ -9,7 +9,7 @@ _Կազմված է 2026-11-26-ին՝ `src/`, `tests/`, `runtime/`, `specs/`, `bo
 - Scanner-ը, parser-ը և AST-ը ծածկում են լեզվի ամբողջ շարահյուսությունը։
 - `examples/`-ի բոլոր 21 ֆայլերը հաջողությամբ parse են լինում. դրանց մի մասը միտումնավոր իմաստային սխալներով օրինակներ են։
 - Սիմվոլների աղյուսակը, անունների լուծումը և տիպերի ստուգումը աշխատում են. `semantic_test.cxx`-ը ծածկում է հիմնական դեպքերը։
-- `avium-runtime`-ը C17 static library է. տեքստերի, զանգվածների, I/O-ի, `NUM`/`STR`/`LEN`/`SQR`-ի և runtime սխալների հիմքը կա։
+- `avium-runtime`-ը C17 static library է. տեքստերի, զանգվածների, I/O-ի, `NUM`/`STR`/`LEN`-ի և runtime սխալների հիմքը կա։
 - Runtime ABI-ի C/LLVM layout-ի թեստը անցնում է (`ctest -R avium.runtime.abi`)։
 - `IRCodeGen`-ի կմախքը կա. target triple/DataLayout, `RuntimeAbi`, ենթածրագրերի նախնական հայտարարում, C `main` wrapper և `verifyModule`։
 - Գրքի 1–6 գլուխները բովանդակալից են. 4–6 գլուխները հիմնականում համապատասխանում են ընթացիկ կոդին։
@@ -76,7 +76,7 @@ _Կազմված է 2026-11-26-ին՝ `src/`, `tests/`, `runtime/`, `specs/`, `bo
 - [x] `RuntimeAbi`-ում ավելացնել նոր declaration-ը և ABI թեստը։
 - [x] Runtime թեստեր ավելացնել առանձին ֆայլերով.
       `arrays_test.c` (ստեղծում, zero-init, TEXT element-ի overwrite, destroy, սահմանների սխալ),
-      `numbers_test.c` (`SQR`, բացասական, `-0`, `NaN`, `inf`),
+      `texts_test.c` (create/copy/copy_assign/destroy/move/concat/compare),
       `io_test.c` (`Print`, `Input`-ի CRLF/EOF, `NUM`, `STR`),
       `errors_test.c` (առանձին process-ով՝ non-zero exit և stderr)։
 - [x] Ստուգել և ամրագրել՝ truncation-ից հետո զրոյական/բացասական չափը, index-ի ամբողջությունը, overflow-ը, `TEXT`-ի դատարկ արժեքը, self-assignment-ը, `avium_text_create`-ի `NULL data`-ն։
@@ -127,7 +127,7 @@ _Կազմված է 2026-11-26-ին՝ `src/`, `tests/`, `runtime/`, `specs/`, `bo
 - [ ] `TEXT` արտահայտության համար կրել `owned` դրոշը. owned temporary-ները ոչնչացնել օգտագործումից անմիջապես հետո, cleanup-ը՝ որպես վերջին ցանց։
 - [ ] `LET`/`RETURN`/զանգվածի տարրի վերագրման համար՝ move-assign owned-ի, copy-assign borrowed-ի դեպքում։
 - [ ] `&`-ը՝ `avium_text_concat`; `=`, `<>`, `<`, `<=`, `>`, `>=`՝ `avium_text_compare` և `icmp`։
-- [ ] `Print`, `Input`, `NUM`, `SQR`, `STR`, `LEN` builtin-ները՝ ըստ `SubroutineSymbol::builtin`-ի և canonical անվան. `LEN`-ի text/array տարբերակը՝ ըստ արգումենտի տիպի։
+- [ ] `Print`, `Input`, `NUM`, `STR`, `LEN` builtin-ները՝ ըստ `SubroutineSymbol::builtin`-ի և canonical անվան. `LEN`-ի text/array տարբերակը՝ ըստ արգումենտի տիպի։
 - [ ] `TEXT`-ի `LET`-ը, argument-ը, return-ը և temporary-ն ծածկել self-assignment/overwrite/loop-ի թեստերով։
 - [ ] End-to-end՝ `Hello, world!`, `STR`/`NUM`/`Input`, text concatenation, `case13`։
 
@@ -174,7 +174,7 @@ _Կազմված է 2026-11-26-ին՝ `src/`, `tests/`, `runtime/`, `specs/`, `bo
 - [ ] Ուղղել `Scalar` օրինակի `u/v` ↔ `a/b` անհամապատասխանությունը։
 - [ ] `CALL Print x/y/values[index]/total` օրինակները դարձնել `STR(...)` (եթե ընտրվի strict `Print(TEXT)`)։
 - [ ] Ուղղել `TypeName = 'REAl'` տպագրական սխալը, `??`-ը և `{TODO ...}`-ն։
-- [ ] Ավելացնել builtin-ների ամբողջական աղյուսակը (`Print`, `Input`, `NUM`, `SQR`, `STR`, `LEN`)։
+- [ ] Ավելացնել builtin-ների ամբողջական աղյուսակը (`Print`, `Input`, `NUM`, `STR`, `LEN`)։
 - [ ] Հստակեցնել զանգվածի չափի կանոնը և գնահատման կարգը։
 
 #### ch03 — Կոմպիլյատորի կառուցվածքը

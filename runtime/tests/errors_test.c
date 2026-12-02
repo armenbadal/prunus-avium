@@ -2,7 +2,6 @@
 
 #include "arrays.h"
 #include "io.h"
-#include "numbers.h"
 #include "texts.h"
 
 #include <assert.h>
@@ -123,11 +122,6 @@ static void error_array_at_fraction(void)
     (void)avium_real_array_at(array, 0.5, 2);
 }
 
-static void error_sqr_negative(void)
-{
-    (void)avium_sqr(-1.0, 1);
-}
-
 static void error_print_null(void)
 {
     avium_print(NULL, 1);
@@ -160,7 +154,6 @@ int main(void)
     assert(avium_test_expect_failure(error_array_at_type));
     assert(avium_test_expect_failure(error_array_at_bounds));
     assert(avium_test_expect_failure(error_array_at_fraction));
-    assert(avium_test_expect_failure(error_sqr_negative));
     assert(avium_test_expect_failure(error_print_null));
     assert(avium_test_expect_failure(error_input_null));
     return 0;

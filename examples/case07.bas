@@ -6,7 +6,7 @@ SUB IsPrime(n AS REAL) AS BOOL
     RETURN FALSE
   ELSE
     DIM k AS REAL
-    LET k = 1 + SQR(n)
+    LET k = 1 + n ^ 0.5
     WHILE (n MOD k <> 0) AND (k > 2)
       LET k = k - 1
     END WHILE

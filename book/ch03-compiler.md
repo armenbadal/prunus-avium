@@ -350,7 +350,7 @@ CLI, executable, օրինակներ
 
 - Scanner, parser, AST, astlisp, diagnostics, symbols, name analysis,
   type checking-ը աշխատում են և ունեն թեստեր։
-- Runtime-ը՝ տեքստեր, զանգվածներ, I/O, `NUM`/`STR`/`LEN`/`SQR`, runtime
+- Runtime-ը՝ տեքստեր, զանգվածներ, I/O, `NUM`/`STR`/`LEN`, runtime
   սխալներ, C ABI-ն և ABI layout test-ը կան։
 - `IRCodeGen`-ը դեռ կմախք է. target layout-ը, `RuntimeAbi`-ն, ենթածրագրերի
   նախնական հայտարարումը, `main` wrapper-ը և verifier-ը կան, բայց statement-ների

@@ -38,7 +38,6 @@ TEST_CASE("IR code generator emits an empty Main and a C entry point", "[ircodeg
     CHECK_FALSE(llvm::verifyModule(*module));
     CHECK(module->getFunction("avium_text_create") != nullptr);
     CHECK(module->getFunction("avium_array_create") != nullptr);
-    CHECK(module->getFunction("avium_sqr") == nullptr);
 
     auto* cMain = module->getFunction("main");
     REQUIRE(cMain != nullptr);

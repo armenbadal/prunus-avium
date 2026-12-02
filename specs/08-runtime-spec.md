@@ -4,7 +4,7 @@
 **Իրականացման կարգ՝** 08
 **Սկզբնաղբյուր՝** `runtime/include/*.h`, `runtime/src/*.c`
 **Թեստեր՝** `runtime/tests/abi_test.c`, `texts_test.c`, `arrays_test.c`,
-`numbers_test.c`, `io_test.c`, `errors_test.c`
+`io_test.c`, `errors_test.c`
 **Նորմատիվ հիմք՝** [`00-language.md`](00-language.md),
 [`runtime/design.md`](../runtime/design.md)
 **ABI հայտարարությունները՝** [`09-runtimeabi-spec.md`](09-runtimeabi-spec.md)
@@ -20,7 +20,6 @@
 - դինամիկ միաչափ զանգվածների ստեղծում, ոչնչացում և տարրերի հասցեավորում,
 - ստանդարտ ներմուծում/արտածում,
 - `NUM`, `STR` և `LEN` լեզվական builtin-ների runtime մասը,
-- `avium_sqr` թվային public C helper-ը,
 - runtime սխալների հայտնաբերում և ազդարարում։
 
 Runtime-ը **չի** անում հետևյալը.
@@ -39,7 +38,7 @@ Runtime-ը **չի** անում հետևյալը.
   (`_Noreturn`-ը C11-ից է)։
 - Կախվածություններ՝ C standard library (`malloc`, `realloc`, `free`,
   `memcpy`, `memcmp`, `strtod`, `snprintf`, `fgetc`, `fwrite`, `fprintf`,
-  `fflush`, `exit`), `math.h` (`sqrt`), `errno`։
+  `fflush`, `exit`), `math.h` (`isfinite`, `trunc`, `ldexp`), `errno`։
 - Թեստային build-ը պարտադիր է `-Wall -Wextra -Wpedantic -Werror`-ով։
 - Runtime-ը and codegen-ը **ՊԱՐՏԱՎՈՐ Է** կոմպիլացվեն նույն target-ի
   համար, քանի որ `avium_text`-ի layout-ը և C ABI-ն պետք է
@@ -241,7 +240,7 @@ double avium_text_length(const avium_text* value);
 Մեծ երկարությունները կարող են կորցնել ճշգրտությունը `double`-ում,
 բայց մինչև 2^53 ճշգրիտ են։
 
-## 6. `STR`, `NUM` և `SQR`
+## 6. `STR` և `NUM`
 
 ### 6.1. `avium_str`
 
@@ -283,18 +282,6 @@ double avium_num(const avium_text* value, uint32_t line);
 - Դատարկ, միայն բացատանիշեր, մասամբ կարդացված, `ERANGE`-ով
   ավարտվող կամ անվավեր արժեքը runtime սխալ է։
 - `value == NULL`-ը runtime սխալ է։
-
-### 6.4. `avium_sqr`
-
-```c
-double avium_sqr(double value, uint32_t line);
-```
-
-- `value < 0.0` (ներառյալ `-inf`)՝ runtime սխալ։
-- `NaN` → `NaN` (քանի որ `NaN < 0` կեղծ է)։
-- `+inf` → `+inf`։
-- `-0.0` → `-0.0` (նշանը պահպանվում է)։
-- Այլ դեպքում՝ `sqrt(value)`։
 
 ## 7. Զանգվածները
 
@@ -475,7 +462,6 @@ _Noreturn void avium_runtime_error(uint32_t line, const char* message);
 - զանգվածի տիպի անհամապատասխանություն,
 - ոչ ամբողջ կամ սահմաններից դուրս ինդեքս,
 - անվավեր `NUM` մուտք,
-- `SQR`-ի բացասական արգումենտ,
 - stdin/stdout-ի I/O սխալ։
 
 ## 10. Ownership-ի և կյանքի տևողության կանոնները
@@ -536,7 +522,7 @@ _Noreturn void avium_runtime_error(uint32_t line, const char* message);
 3. Սխալ ինդեքսը, չափը, տիպի mismatch-ը, overflow-ը և անվավեր
    `NUM`-ը կանխատեսելիորեն ավարտում են ծրագիրը։
 4. `Print`/`Input`-ը համապատասխանում են լեզվի սահմանմանը։
-5. `STR`/`NUM`/`SQR`/`LEN`-ը տալիս են ճիշտ արժեքներ և եզրային
+5. `STR`/`NUM`/`LEN`-ը տալիս են ճիշտ արժեքներ և եզրային
    վարք (դատարկ տեքստ, `NaN`, `inf`, `-0`, self-assignment)։
 6. Runtime-ի արտածումը դետերմինիստական է՝ բացի I/O-ից։
 
@@ -547,7 +533,6 @@ _Noreturn void avium_runtime_error(uint32_t line, const char* message);
 | `abi_test.c` | C ABI layout, `%avium.text` offset/size/alignment |
 | `texts_test.c` | create/copy/copy_assign/destroy/move/concat/compare/empty/self |
 | `arrays_test.c` | create/zero-init/TEXT overwrite/destroy/սահմաններ |
-| `numbers_test.c` | `SQR`, բացասական, `-0`, `NaN`, `inf` |
 | `io_test.c` | `Print`, `Input` CRLF/EOF, `NUM`, `STR` |
 | `errors_test.c` | առանձին process, non-zero exit, stderr |
 
@@ -580,7 +565,7 @@ ctest --test-dir build-asan -R avium.runtime --output-on-failure
 
 - տեքստերի ամբողջ API-ն՝ ներառյալ `copy_assign`-ը,
 - երեք տեսակի զանգվածները և տիպային accessor-ները,
-- `Print`/`Input`/`NUM`/`STR`/`STR(BOOL)`/`SQR`/`LEN`,
+- `Print`/`Input`/`NUM`/`STR`/`STR(BOOL)`/`LEN`,
 - runtime սխալների `stderr` + `EXIT_FAILURE` քաղաքականությունը,
 - C ABI թեստը և առանձին runtime թեստերը,
 - ASan/LSan-ով ստուգման հնարավորությունը։

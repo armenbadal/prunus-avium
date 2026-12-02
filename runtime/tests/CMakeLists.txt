@@ -34,6 +34,5 @@ endfunction()
 
 avium_add_runtime_test(texts)
 avium_add_runtime_test(arrays)
-avium_add_runtime_test(numbers)
 avium_add_runtime_test(io)
 avium_add_runtime_test(errors)

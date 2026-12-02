@@ -110,7 +110,7 @@ RValue
 | 2 | Scalar արտահայտություններ և `LET` | `Number`, `Boolean`, `Variable`, `Unary`, `Binary`, scalar `LET`, scalar `RETURN` | թվաբանություն, համեմատություն, `NOT`, short-circuit, early return |
 | 3 | Կառավարման հոսք | `IF`/`ELSEIF`/`ELSE`, `WHILE`, `FOR`, բոլոր `RETURN`-ները cleanup-ով | nested block-եր, դատարկ մարմիններ, դրական/բացասական `STEP` |
 | 4 | User subroutine-ներ | `CALL`, `Apply`, արգումենտների փոխանցում, forward/recursive calls, `TEXT` result ABI | recursion, mutual calls, բազմաթիվ արգումենտներ |
-| 5 | `TEXT` և builtin-ներ | literal-ի global handle, local/parameter/result ownership, `&`, համեմատություն, `Print`, `Input`, `NUM`, `SQR`, `STR`, `LEN` | Hello World, overwrite/self-assignment, loop-ի մեջ temporary-ներ |
+| 5 | `TEXT` և builtin-ներ | literal-ի global handle, local/parameter/result ownership, `&`, համեմատություն, `Print`, `Input`, `NUM`, `STR`, `LEN` | Hello World, overwrite/self-assignment, loop-ի մեջ temporary-ներ |
 | 6 | Զանգվածներ | descriptor, `DIM`, `a[i]`, `LEN(array)`, `TEXT` array, by-reference parameter, կրկնվող `DIM` | բոլոր element type-երը, սահմանային index, array mutation |
 | 7 | Կայունացում | unsupported node-երի error path, բացակայող semantic binding-ներ, verifier, ownership-ի եզրեր | `verifyModule`, ASan/LSan, negative tests |
 
@@ -221,7 +221,7 @@ Frontend-ը և runtime-ը պատրաստ են backend-ի հետ ինտեգրմա
 - `SymbolTable`-ը պահում է ենթածրագրերի ստորագրություններն ու local, parameter և
   `FOR` փոփոխականների storage դերը։
 - `avium-runtime`-ը առանձին C17 static library է և իրականացնում է տեքստերը,
-  զանգվածները, I/O-ն, `NUM`, `STR`, `LEN`, `SQR` ու runtime սխալները։ Տեքստի
+  զանգվածները, I/O-ն, `NUM`, `STR`, `LEN` ու runtime սխալները։ Տեքստի
   համար կա նաև `avium_text_copy_assign`-ը, իսկ runtime-ի text/array/IO/error
   ուղիները ծածկված են առանձին C թեստերով և անցնում են ASan/LSan-ով։
 - CMake-ը գտնում և կապում է LLVM Core/Support-ը compiler-ի ու test executable-ի
@@ -341,7 +341,7 @@ integration test-ով։ Դաշտերը հասցեագրվում են typed GEP-�
 
 ### Builtin-ների ինքնությունը
 
-Semantic analyzer-ը ճանաչում է `Print`, `Input`, `NUM`, `SQR`, `STR` և `LEN`
+Semantic analyzer-ը ճանաչում է `Print`, `Input`, `NUM`, `STR` և `LEN`
 builtin-ները, ներառյալ `STR(BOOL)` և `LEN(TEXT|array)` տարբերակները։ Անունները
 վերապահված են, իսկ կանչը `SymbolId`-ով կապվում է `SubroutineSymbol`-ին։ Այդ
 symbol-ի `builtin` դրոշն ու canonical անունը բավարար են lowering-ի ընտրության
@@ -411,7 +411,7 @@ symbol-ի `builtin` դրոշն ու canonical անունը բավարար են l
 
 - Text `&`, `=`, `<>`, `<`, `<=`, `>` և `>=` գործողությունները իջեցնել runtime
   կանչերի։ Համեմատությունը բովանդակությամբ է, ոչ pointer-ով։
-- Լուծված builtin symbol-ով իջեցնել `Print`, `Input`, `NUM`, `SQR`, `STR` և
+- Լուծված builtin symbol-ով իջեցնել `Print`, `Input`, `NUM`, `STR` և
   `LEN(TEXT)` builtin-ները՝ անհրաժեշտ runtime կանչերին source line փոխանցելով։
 - Իրականացնել text `LET`, argument, return և temporary ownership-ի copy/move
   կանոնները։
