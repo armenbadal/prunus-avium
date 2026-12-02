@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 size_t avium_test_text_data_offset(void)
 {
@@ -38,9 +39,14 @@ size_t avium_test_int_size(void)
     return sizeof(int);
 }
 
-size_t avium_test_unsigned_size(void)
+size_t avium_test_uint32_size(void)
 {
-    return sizeof(unsigned);
+    return sizeof(uint32_t);
+}
+
+size_t avium_test_int32_size(void)
+{
+    return sizeof(int32_t);
 }
 
 size_t avium_test_size_type_size(void)

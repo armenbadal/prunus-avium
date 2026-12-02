@@ -4,7 +4,7 @@
 **Իրականացման կարգ՝** 05
 **Սկզբնաղբյուր՝** `src/symbols.hxx`, `src/symbols.cxx`
 **Թեստեր՝** `tests/symbols_test.cxx`, անուղղակի՝ `tests/semantic_test.cxx`
-**Նորմատիվ հիմք՝** [`language.md`](language.md) «Անունների եզակիությունը»
+**Նորմատիվ հիմք՝** [`00-language.md`](00-language.md) «Անունների եզակիությունը»
 
 ## 1. Նպատակը և սահմանը
 
@@ -273,7 +273,7 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 
 ## 10. Հղումներ
 
-- [`language.md`](language.md), «Անունների եզակիությունը»
+- [`00-language.md`](00-language.md), «Անունների եզակիությունը»
 - [`06-semantic-spec.md`](06-semantic-spec.md), հայտարարման և լուծման կանոնները
 - [`01-ast-spec.md`](01-ast-spec.md), `Type`-ի սեփականությունը
 - [`10-ircodegen-spec.md`](10-ircodegen-spec.md), `SymbolId`-ով storage-ը

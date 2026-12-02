@@ -576,7 +576,7 @@ Expression::Ptr Parser::parseIdentifier()
 
 void Parser::parseNewLines()
 {
-    if( !_lookahead.is(Token::NewLine, Token::Eof) )
+    if( !_lookahead.is(Token::NewLine) )
         _diagnostics.mark(_lookahead.line, std::format("Սպասվում է տողի ավարտ, բայց հանդիպել է {}։", _lookahead));
     while( _lookahead.is(Token::NewLine) )
         advance();

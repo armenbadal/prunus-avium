@@ -7,7 +7,7 @@
 **Թեստեր՝** `tests/lexeme_test.cxx`, `tests/scanner_test.cxx`,
 `tests/parser_test.cxx` (անուղղակի), `tests/formatters_test.cxx` (token-ների
 ներկայացում)
-**Նորմատիվ հիմք՝** [`language.md`](language.md) «Բառակազմություն» բաժինը
+**Նորմատիվ հիմք՝** [`00-language.md`](00-language.md) «Բառակազմություն» բաժինը
 
 ## 1. Նպատակը և սահմանը
 
@@ -142,7 +142,7 @@ public:
   մեծատառերով. `sub`-ը `Identifier` է, `SUB`-ը՝ `Subroutine`։
 - `TRUE` և `FALSE`-ը վերադարձվում են որպես `BoolLit` և չեն հայտնվում
   ծառայողական բառերի աղյուսակում։
-- Ծառայողական բառերի ամբողջական ցանկը համընկնում է `language.md`-ի հետ.
+- Ծառայողական բառերի ամբողջական ցանկը համընկնում է `00-language.md`-ի հետ.
   `SUB`, `END`, `AS`, `BOOL`, `REAL`, `TEXT`, `DIM`, `LET`, `IF`, `THEN`,
   `ELSEIF`, `ELSE`, `WHILE`, `FOR`, `TO`, `STEP`, `CALL`, `RETURN`, `TRUE`,
   `FALSE`, `OR`, `AND`, `NOT`, `MOD`։
@@ -228,7 +228,7 @@ public:
 
 ### 7.1. Ֆունկցիոնալ պահանջներ
 
-1. `language.md`-ի «Բառակազմություն» բաժնի բոլոր կանոնները ճշտորեն
+1. `00-language.md`-ի «Բառակազմություն» բաժնի բոլոր կանոնները ճշտորեն
    իրականացված են։
 2. Բոլոր 24 ծառայողական բառերը ճանաչվում են որպես համապատասխան token,
    իսկ դրանց փոքրատառ կամ խառը տարբերակները՝ որպես `Identifier`։
@@ -292,8 +292,8 @@ Cerasus grammar» թեստը պետք է անցնի `examples/*.bas`-ի բոլո
 
 ## 9. Հղումներ
 
-- [`language.md`](language.md), «Բառակազմություն»
-- [`syntax.md`](syntax.md), քերականության տերմինալները
+- [`00-language.md`](00-language.md), «Բառակազմություն»
+- [`99-syntax.md`](99-syntax.md), քերականության տերմինալները
 - [`04-parser-spec.md`](04-parser-spec.md), Scanner-ի սպառողը
 - [`03-diagnostics-spec.md`](03-diagnostics-spec.md), `None`-ի ախտորոշումը
 - [`formatters.hxx`](../src/formatters.hxx), token-ների ներկայացումը

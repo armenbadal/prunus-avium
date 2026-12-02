@@ -16,8 +16,8 @@ with a separate C17 runtime library.
   `build/tests/prunus-tests` executable and one
   `build/runtime/tests/avium-runtime-tests` executable.
 - `specs/`: formal language and syntax descriptions plus numbered per-module
-  implementation specs (`specs/README.md` is the index). `language.md` and
-  `syntax.md` are the source of truth for language rules.
+  implementation specs (`specs/README.md` is the index). `00-language.md` and
+  `99-syntax.md` are the source of truth for language rules.
 - `book/`: book sources. `book/ch03-compiler.md` is currently a writing plan,
   and `book/ch08-running.md` / `book/ch09-projects.md` are still stubs.
 - `examples/`: runnable `.bas` examples. Some are intentionally invalid
@@ -112,8 +112,8 @@ LLVM IR generation → runtime linking/execution.
 - `runtime/` is a separate C library. `TEXT` is passed by pointer at the ABI
   boundary, ownership rules are explicit, and arrays are borrowed
   descriptors. Keep `runtime/include/*.h`, `RuntimeAbi`, and codegen in sync.
-- Keep lexical rules aligned with `specs/language.md` and syntax aligned with
-  `specs/syntax.md`; scanner errors are represented as `Token::None` and
+- Keep lexical rules aligned with `specs/00-language.md` and syntax aligned with
+  `specs/99-syntax.md`; scanner errors are represented as `Token::None` and
   parser/semantic errors are collected by `Diagnostics`.
 - Codegen is currently a skeleton: target layout, runtime declarations,
   subroutine declarations, the `main` wrapper, and verification exist, but

@@ -64,6 +64,12 @@ TEST_CASE("Parser requires a return value expression", "[parser]")
     CHECK(result.diagnostics.count() > 0);
 }
 
+TEST_CASE("Parser requires newlines after statements and subroutines", "[parser]")
+{
+    CHECK(parse("SUB Main\nLET value = 1 END SUB\n").diagnostics.count() > 0);
+    CHECK(parse("SUB Main\nEND SUB").diagnostics.count() > 0);
+}
+
 TEST_CASE("Parser preserves expression precedence", "[parser]")
 {
     auto result = parse("SUB Main\n"
@@ -79,6 +85,18 @@ TEST_CASE("Parser preserves expression precedence", "[parser]")
     CHECK(addition._operation == Operation::Add);
     const auto& multiplication = static_cast<const Binary&>(*addition._right);
     CHECK(multiplication._operation == Operation::Mul);
+}
+
+TEST_CASE("Parser accepts a signed numeric FOR step", "[parser]")
+{
+    const auto result = parse("SUB Main\n"
+                              "FOR index = 3 TO 1 STEP -2\n"
+                              "END FOR\n"
+                              "END SUB\n");
+
+    REQUIRE(result.diagnostics.count() == 0);
+    const auto& loop = static_cast<const For&>(*result.program->_subroutines.front()->_body->_items.front());
+    CHECK(loop._step->_value == -2.0);
 }
 
 TEST_CASE("Parser handles indexed assignments and control statements", "[parser]")

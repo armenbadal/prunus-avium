@@ -195,6 +195,10 @@ Storage
 | `TEXT` | դատարկ, borrowed `%avium.text` |
 | զանգված | `null` descriptor |
 
+Entry-ի default-ը անվտանգության ցանց է՝ մինչև առաջին `DIM`-ը կամ եթե
+`DIM`-ը չկատարվի։ `DIM`-ի յուրաքանչյուր կատարում **ՊԱՐՏԱՎՈՐ Է** նորից
+վերականգնի այդ արժեքը (տես 7.5)։
+
 ### 7.4. `RValue`
 
 ```text
@@ -217,6 +221,38 @@ RValue
 5. Արտահայտությունների գնահատման կարգը **ՊԱՐՏԱՎՈՐ Է** լինի ձախից
    աջ. արգումենտներ, օպերանդներ, ինդեքս, արժեք։
 
+### 7.5. `DIM`-ի կատարումը
+
+`DIM`-ը դինամիկ կատարվող հրաման է։ Entry block-ում slot-երը ստանում են
+անվտանգ default, բայց **ամեն `DIM`-ի կատարում** պարտավոր է վերականգնել
+արժեքը.
+
+| Տիպ | `DIM`-ի կատարման պահին |
+|---|---|
+| `REAL` | պահել `0.0` slot-ում |
+| `BOOL` | պահել `false` slot-ում |
+| `TEXT` | ոչնչացնել հին արժեքը և դնել դատարկ, borrowed `%avium.text` |
+| զանգված | ոչնչացնել հին descriptor-ը և `avium_array_create`-ով ստեղծել նորը |
+
+Պահանջներ.
+
+1. Scalar `DIM`-ը **ՉՊԵՏՔ Է** լինի միայն entry-ի default. ամեն կատարման
+   պահին այն **ՊԱՐՏԱՎՈՐ Է** նորից պահի default արժեքը։ Սա նշանակում է,
+   որ loop-ի մեջ `DIM x AS REAL`-ը ամեն իտերացիա զրոյացնում է `x`-ը։
+2. `TEXT` `DIM`-ը **ՊԱՐՏԱՎՈՐ Է** նախ ոչնչացնի հին արժեքը, ապա դնի
+   դատարկ՝ borrowed տեքստ։ Կրկնվող `DIM`-ը loop-ում չպետք է leak առաջացնի։
+3. Զանգվածի `DIM`-ը **ՊԱՐՏԱՎՈՐ Է** նախ `avium_array_destroy` անի հին
+   descriptor-ի վրա (եթե `null` չէ), ապա հաշվարկի չափը մեկ անգամ և
+   `avium_array_create` անի նոր descriptor։
+4. Եթե `DIM`-ը չի կատարվում (օրինակ՝ կեղծ `IF`-ում կամ զրո իտերացիա
+   ունեցող loop-ում), slot-ը **ՊԱՐՏԱՎՈՐ Է** պահպանի entry default-ը կամ
+   ավելի վաղ կատարված `DIM`-ի արժեքը։
+5. Local `TEXT`-ը և զանգվածը **ՊԱՐՏԱՎՈՐ Է** ոչնչացվեն cleanup-ում՝
+   անկախ նրանից, թե քանի անգամ է `DIM` կատարվել։
+6. `DIM`-ի չափի արտահայտությունը **ՊԱՐՏԱՎՈՐ Է** հաշվարկվի մեկ անգամ
+   տվյալ կատարման համար. վավերությունը (դրական, ամբողջ, ներկայացելի)
+   ստուգում է runtime-ը։
+
 ## 8. Lowering-ի պահանջները ըստ հանգույցի
 
 Աղյուսակի «Կարգավիճակ» սյունը ցույց է տալիս ներկա իրականացումը։
@@ -226,7 +262,7 @@ RValue
 | `Program` | հայտարարել ենթածրագրերը, գեներացնել մարմինները, ապա `main` | Մասնակի |
 | `Subroutine` | frame, entry/body/cleanup, պարամետրեր, return slot | Մասնակի (միայն entry) |
 | `Sequence` | հաջորդական emit; terminator-ից հետո հրաման չավելացնել | Մասնակի |
-| `Dim` | scalar/text/array storage և initialization/destroy+create | Նախատեսված |
+| `Dim` | ամեն կատարման պահին scalar/text reset, array destroy+create | Նախատեսված |
 | `Let` | scalar store; text copy/move-assign; array element accessor | Նախատեսված |
 | `If`/`IfBranch` | condition/then/next/merge block-եր | Նախատեսված |
 | `While` | condition/body/exit block-եր | Նախատեսված |
@@ -419,7 +455,6 @@ RValue
 | `Print(TEXT)` | `avium_print(value, line)` | strict `TEXT` |
 | `Input()` | `avium_input(result, line)` | caller-ի result storage |
 | `NUM(TEXT)` | `avium_num(value, line)` | `REAL` |
-| `SQR(REAL)` | `avium_sqr(value, line)` | `REAL` |
 | `STR(REAL)` | `avium_str(result, value, line)` | owned `TEXT` |
 | `STR(BOOL)` | `avium_str_bool(result, value, line)` | owned `TEXT` |
 | `LEN(TEXT)` | `avium_text_length(value)` | `REAL` |
@@ -519,9 +554,10 @@ Codegen-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնի `Error` հետևյալ �
 | Structural | `verifyModule`, function/block count, PHI, branch | պետք է ընդլայնվի |
 | Scalar | թվաբանություն, համեմատություն, `NOT`, short-circuit | պետք է ավելացվի |
 | Control flow | `IF`/`WHILE`/`FOR`, nested, early return | պետք է ավելացվի |
+| `DIM` semantics | loop-ում scalar reset, `TEXT` reset, array destroy+create, չկատարված `DIM` | պետք է ավելացվի |
 | Calls | forward/recursive/mutual, բազմաթիվ արգումենտներ | պետք է ավելացվի |
 | Text | literal, `&`, compare, copy/move, self-assignment | պետք է ավելացվի |
-| Builtins | `Print`, `Input`, `NUM`, `SQR`, `STR`, `LEN` | պետք է ավելացվի |
+| Builtins | `Print`, `Input`, `NUM`, `STR`, `LEN` | պետք է ավելացվի |
 | Arrays | բոլոր element type-երը, index, `DIM`, `LEN` | պետք է ավելացվի |
 | Negative | unsupported node, missing binding, invalid IR | `ircodegen_test.cxx` + նոր |
 | End-to-end | `.bas → .ll → .o → runtime link → executable` | պետք է ավելացվի |

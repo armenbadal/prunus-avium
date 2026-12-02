@@ -22,7 +22,6 @@ const std::vector<SubroutineSymbol>& builtinSubroutines()
         {"Print", {{&text}, nullptr}, true},
         {"Input", {{}, &text}, true},
         {"NUM", {{&text}, &real}, true},
-        {"SQR", {{&real}, &real}, true},
         {"STR", {{nullptr}, &text}, true},
         {"LEN", {{nullptr}, &real}, true},
     };

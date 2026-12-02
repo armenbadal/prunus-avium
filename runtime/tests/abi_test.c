@@ -5,29 +5,33 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
+
+_Static_assert(sizeof(uint32_t) == 4, "uint32_t must be 32 bits");
+_Static_assert(sizeof(int32_t) == 4, "int32_t must be 32 bits");
 
 static void verify_signatures(void)
 {
-    void (*const create)(avium_text*, const char*, size_t, unsigned) =
+    void (*const create)(avium_text*, const char*, size_t, uint32_t) =
         avium_text_create;
-    void (*const copy)(avium_text*, const avium_text*, unsigned) =
+    void (*const copy)(avium_text*, const avium_text*, uint32_t) =
         avium_text_copy;
-    void (*const copy_assign)(avium_text*, const avium_text*, unsigned) =
+    void (*const copy_assign)(avium_text*, const avium_text*, uint32_t) =
         avium_text_copy_assign;
     void (*const destroy)(avium_text*) = avium_text_destroy;
     void (*const move_assign)(avium_text*, avium_text*) =
         avium_text_move_assign;
     void (*const concat)(avium_text*, const avium_text*, const avium_text*,
-        unsigned) = avium_text_concat;
-    int (*const compare)(const avium_text*, const avium_text*) =
+        uint32_t) = avium_text_concat;
+    int32_t (*const compare)(const avium_text*, const avium_text*) =
         avium_text_compare;
-    void (*const str)(avium_text*, double, unsigned) = avium_str;
-    void (*const str_bool)(avium_text*, bool, unsigned) = avium_str_bool;
-    double (*const num)(const avium_text*, unsigned) = avium_num;
+    void (*const str)(avium_text*, double, uint32_t) = avium_str;
+    void (*const str_bool)(avium_text*, bool, uint32_t) = avium_str_bool;
+    double (*const num)(const avium_text*, uint32_t) = avium_num;
     double (*const text_length)(const avium_text*) = avium_text_length;
-    void (*const print)(const avium_text*, unsigned) = avium_print;
-    void (*const input)(avium_text*, unsigned) = avium_input;
+    void (*const print)(const avium_text*, uint32_t) = avium_print;
+    void (*const input)(avium_text*, uint32_t) = avium_input;
 
     (void)create;
     (void)copy;

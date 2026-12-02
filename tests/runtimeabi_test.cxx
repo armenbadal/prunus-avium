@@ -32,7 +32,8 @@ std::size_t avium_test_text_size();
 std::size_t avium_test_text_alignment();
 std::size_t avium_test_bool_size();
 std::size_t avium_test_int_size();
-std::size_t avium_test_unsigned_size();
+std::size_t avium_test_uint32_size();
+std::size_t avium_test_int32_size();
 std::size_t avium_test_size_type_size();
 std::size_t avium_test_pointer_size();
 }
@@ -96,6 +97,8 @@ TEST_CASE("Runtime ABI text layout matches the C ABI", "[runtimeabi]")
     CHECK(layout->getSizeInBytes().getFixedValue() == avium_test_text_size());
     CHECK(layout->getAlignment().value() == avium_test_text_alignment());
     CHECK(runtime.sizeType->getBitWidth() == avium_test_size_type_size() * 8);
+    CHECK(avium_test_uint32_size() == 4);
+    CHECK(avium_test_int32_size() == 4);
     CHECK(module->getDataLayout().getPointerSize() == avium_test_pointer_size());
     CHECK(avium_test_bool_size() == 1);
 }
@@ -109,30 +112,59 @@ TEST_CASE("Runtime ABI declares every required C entry point", "[runtimeabi]")
     auto* const pointerType = llvm::PointerType::getUnqual(context);
     auto* const boolType = llvm::Type::getInt1Ty(context);
     auto* const intType = llvm::Type::getIntNTy(context, avium_test_int_size() * 8);
-    auto* const unsignedType = llvm::Type::getIntNTy(context, avium_test_unsigned_size() * 8);
+    auto* const uint32Type = llvm::Type::getInt32Ty(context);
+    auto* const int32Type = llvm::Type::getInt32Ty(context);
     auto* const realType = llvm::Type::getDoubleTy(context);
     auto* const sizeType = runtime.sizeType;
 
-    checkFunction(runtime.textCreate, "avium_text_create", voidType, {pointerType, pointerType, sizeType, unsignedType});
-    checkFunction(runtime.textCopy, "avium_text_copy", voidType, {pointerType, pointerType, unsignedType});
-    checkFunction(runtime.textCopyAssign, "avium_text_copy_assign", voidType, {pointerType, pointerType, unsignedType});
+    checkFunction(runtime.textCreate, "avium_text_create", voidType, {pointerType, pointerType, sizeType, uint32Type});
+    checkFunction(runtime.textCopy, "avium_text_copy", voidType, {pointerType, pointerType, uint32Type});
+    checkFunction(runtime.textCopyAssign, "avium_text_copy_assign", voidType, {pointerType, pointerType, uint32Type});
     checkFunction(runtime.textDestroy, "avium_text_destroy", voidType, {pointerType});
     checkFunction(runtime.textMoveAssign, "avium_text_move_assign", voidType, {pointerType, pointerType});
-    checkFunction(runtime.textConcat, "avium_text_concat", voidType, {pointerType, pointerType, pointerType, unsignedType});
-    checkFunction(runtime.textCompare, "avium_text_compare", intType, {pointerType, pointerType});
-    checkFunction(runtime.str, "avium_str", voidType, {pointerType, realType, unsignedType});
-    checkFunction(runtime.strBool, "avium_str_bool", voidType, {pointerType, boolType, unsignedType});
-    checkFunction(runtime.num, "avium_num", realType, {pointerType, unsignedType});
+    checkFunction(runtime.textConcat, "avium_text_concat", voidType, {pointerType, pointerType, pointerType, uint32Type});
+    checkFunction(runtime.textCompare, "avium_text_compare", int32Type, {pointerType, pointerType});
+    checkFunction(runtime.str, "avium_str", voidType, {pointerType, realType, uint32Type});
+    checkFunction(runtime.strBool, "avium_str_bool", voidType, {pointerType, boolType, uint32Type});
+    checkFunction(runtime.num, "avium_num", realType, {pointerType, uint32Type});
     checkFunction(runtime.textLength, "avium_text_length", realType, {pointerType});
-    checkFunction(runtime.arrayCreate, "avium_array_create", pointerType, {intType, realType, unsignedType});
+    checkFunction(runtime.arrayCreate, "avium_array_create", pointerType, {intType, realType, uint32Type});
     checkFunction(runtime.arrayDestroy, "avium_array_destroy", voidType, {pointerType});
-    checkFunction(runtime.arrayLength, "avium_array_length", realType, {pointerType, unsignedType});
-    checkFunction(runtime.textArrayAt, "avium_text_array_at", pointerType, {pointerType, realType, unsignedType});
-    checkFunction(runtime.realArrayAt, "avium_real_array_at", pointerType, {pointerType, realType, unsignedType});
-    checkFunction(runtime.boolArrayAt, "avium_bool_array_at", pointerType, {pointerType, realType, unsignedType});
-    checkFunction(runtime.print, "avium_print", voidType, {pointerType, unsignedType});
-    checkFunction(runtime.input, "avium_input", voidType, {pointerType, unsignedType});
-    checkFunction(runtime.sqr, "avium_sqr", realType, {realType, unsignedType});
+    checkFunction(runtime.arrayLength, "avium_array_length", realType, {pointerType, uint32Type});
+    checkFunction(runtime.textArrayAt, "avium_text_array_at", pointerType, {pointerType, realType, uint32Type});
+    checkFunction(runtime.realArrayAt, "avium_real_array_at", pointerType, {pointerType, realType, uint32Type});
+    checkFunction(runtime.boolArrayAt, "avium_bool_array_at", pointerType, {pointerType, realType, uint32Type});
+    checkFunction(runtime.print, "avium_print", voidType, {pointerType, uint32Type});
+    checkFunction(runtime.input, "avium_input", voidType, {pointerType, uint32Type});
 
     CHECK(runtime.strBool->hasParamAttribute(1, llvm::Attribute::ZExt));
+}
+
+TEST_CASE("Runtime ABI construction is idempotent for one module", "[runtimeabi]")
+{
+    llvm::LLVMContext context;
+    auto module = hostModule(context);
+
+    RuntimeAbi first{*module};
+    const auto functionCount = [](const llvm::Module& value) {
+        std::size_t count = 0;
+        for( const auto& function : value ) {
+            (void)function;
+            ++count;
+        }
+        return count;
+    };
+    const auto countBefore = functionCount(*module);
+    auto* const textCreate = first.textCreate;
+    auto* const print = first.print;
+
+    RuntimeAbi second{*module};
+
+    CHECK(second.textType == first.textType);
+    CHECK(second.textCreate == textCreate);
+    CHECK(second.print == print);
+    CHECK(functionCount(*module) == countBefore);
+    CHECK(module->getFunction("avium_text_create.1") == nullptr);
+    CHECK(module->getFunction("avium_print.1") == nullptr);
+    CHECK(second.strBool->hasParamAttribute(1, llvm::Attribute::ZExt));
 }

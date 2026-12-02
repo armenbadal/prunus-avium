@@ -5,7 +5,7 @@
 **Սկզբնաղբյուր՝** `runtime/include/*.h`, `runtime/src/*.c`
 **Թեստեր՝** `runtime/tests/abi_test.c`, `texts_test.c`, `arrays_test.c`,
 `numbers_test.c`, `io_test.c`, `errors_test.c`
-**Նորմատիվ հիմք՝** [`language.md`](language.md),
+**Նորմատիվ հիմք՝** [`00-language.md`](00-language.md),
 [`runtime/design.md`](../runtime/design.md)
 **ABI հայտարարությունները՝** [`09-runtimeabi-spec.md`](09-runtimeabi-spec.md)
 
@@ -19,7 +19,8 @@
   ոչնչացում,
 - դինամիկ միաչափ զանգվածների ստեղծում, ոչնչացում և տարրերի հասցեավորում,
 - ստանդարտ ներմուծում/արտածում,
-- `NUM`, `STR`, `SQR` և `LEN` builtin-ների runtime մասը,
+- `NUM`, `STR` և `LEN` լեզվական builtin-ների runtime մասը,
+- `avium_sqr` թվային public C helper-ը,
 - runtime սխալների հայտնաբերում և ազդարարում։
 
 Runtime-ը **չի** անում հետևյալը.
@@ -74,6 +75,9 @@ Runtime-ը **չի** անում հետևյալը.
 11. Runtime-ը **ՉՊԵՏՔ Է** ենթադրի, որ `avium_text`-ը կամ
     `avium_array`-ը պատճենվում են արժեքով. descriptor-ի պատճենումը
     չի կրկնապատկում ownership-ը։
+12. `line` պարամետրերը **ՊԱՐՏԱՎՈՐ Է** լինեն `uint32_t`, իսկ
+    `avium_text_compare`-ի արդյունքը՝ `int32_t`։ Այս տիպերը ֆիքսված
+    32-բիթանոց են և պետք է համապատասխանեն LLVM-ի `i32`-ին։
 
 ## 4. `avium_text`-ի ներկայացումը
 
@@ -110,7 +114,7 @@ typedef struct _avium_text {
 
 ```c
 void avium_text_create(avium_text* result, const char* data, size_t length,
-    unsigned line);
+    uint32_t line);
 ```
 
 **Նախապայմաններ.** `result != NULL`; `length == 0` կամ `data != NULL`;
@@ -127,7 +131,7 @@ void avium_text_create(avium_text* result, const char* data, size_t length,
 
 ```c
 void avium_text_copy(avium_text* result, const avium_text* value,
-    unsigned line);
+    uint32_t line);
 ```
 
 **Նախապայմաններ.** `result != NULL`, `value != NULL`,
@@ -142,7 +146,7 @@ void avium_text_copy(avium_text* result, const avium_text* value,
 
 ```c
 void avium_text_copy_assign(avium_text* target, const avium_text* source,
-    unsigned line);
+    uint32_t line);
 ```
 
 **Նախապայմաններ.** `target != NULL`, `source != NULL`։
@@ -193,7 +197,7 @@ null-safe է։
 
 ```c
 void avium_text_concat(avium_text* result, const avium_text* left,
-    const avium_text* right, unsigned line);
+    const avium_text* right, uint32_t line);
 ```
 
 **Նախապայմաններ.** `result`, `left`, `right` ոչ `NULL`;
@@ -208,7 +212,7 @@ void avium_text_concat(avium_text* result, const avium_text* left,
 ### 5.7. `avium_text_compare`
 
 ```c
-int avium_text_compare(const avium_text* left, const avium_text* right);
+int32_t avium_text_compare(const avium_text* left, const avium_text* right);
 ```
 
 **Նախապայմաններ.** `left != NULL`, `right != NULL`։ Ֆունկցիան չի
@@ -242,7 +246,7 @@ double avium_text_length(const avium_text* value);
 ### 6.1. `avium_str`
 
 ```c
-void avium_str(avium_text* result, double value, unsigned line);
+void avium_str(avium_text* result, double value, uint32_t line);
 ```
 
 - `REAL` արժեքը ձևափոխում է տեքստի `"%.17g"` ձևաչափով։
@@ -254,7 +258,7 @@ void avium_str(avium_text* result, double value, unsigned line);
 ### 6.2. `avium_str_bool`
 
 ```c
-void avium_str_bool(avium_text* result, bool value, unsigned line);
+void avium_str_bool(avium_text* result, bool value, uint32_t line);
 ```
 
 - `true` → `"TRUE"`, `false` → `"FALSE"`։
@@ -263,7 +267,7 @@ void avium_str_bool(avium_text* result, bool value, unsigned line);
 ### 6.3. `avium_num`
 
 ```c
-double avium_num(const avium_text* value, unsigned line);
+double avium_num(const avium_text* value, uint32_t line);
 ```
 
 - Վերցնում է տեքստի պատճենը և կանչում C `strtod`։
@@ -283,7 +287,7 @@ double avium_num(const avium_text* value, unsigned line);
 ### 6.4. `avium_sqr`
 
 ```c
-double avium_sqr(double value, unsigned line);
+double avium_sqr(double value, uint32_t line);
 ```
 
 - `value < 0.0` (ներառյալ `-inf`)՝ runtime սխալ։
@@ -329,7 +333,7 @@ typedef struct _avium_array avium_array; // opaque
 
 ```c
 avium_array* avium_array_create(avium_element_type type, double length,
-    unsigned line);
+    uint32_t line);
 ```
 
 Պահանջներ.
@@ -363,7 +367,7 @@ void avium_array_destroy(avium_array* array);
 ### 7.4. `avium_array_length`
 
 ```c
-double avium_array_length(const avium_array* array, unsigned line);
+double avium_array_length(const avium_array* array, uint32_t line);
 ```
 
 - `array == NULL`՝ runtime սխալ։
@@ -373,11 +377,11 @@ double avium_array_length(const avium_array* array, unsigned line);
 
 ```c
 avium_text* avium_text_array_at(avium_array* array, double index,
-    unsigned line);
+    uint32_t line);
 double* avium_real_array_at(avium_array* array, double index,
-    unsigned line);
+    uint32_t line);
 bool* avium_bool_array_at(avium_array* array, double index,
-    unsigned line);
+    uint32_t line);
 ```
 
 Պահանջներ.
@@ -399,7 +403,7 @@ bool* avium_bool_array_at(avium_array* array, double index,
 ### 8.1. `avium_print`
 
 ```c
-void avium_print(const avium_text* value, unsigned line);
+void avium_print(const avium_text* value, uint32_t line);
 ```
 
 - `value == NULL`՝ runtime սխալ։
@@ -410,8 +414,8 @@ void avium_print(const avium_text* value, unsigned line);
 ### 8.2. `avium_print_real`, `avium_print_bool`
 
 ```c
-void avium_print_real(double value, unsigned line);
-void avium_print_bool(bool value, unsigned line);
+void avium_print_real(double value, uint32_t line);
+void avium_print_bool(bool value, uint32_t line);
 ```
 
 - `REAL`-ը տպում է `"%.17g"`-ով, `BOOL`-ը՝ `TRUE`/`FALSE`։
@@ -424,7 +428,7 @@ void avium_print_bool(bool value, unsigned line);
 ### 8.3. `avium_input`
 
 ```c
-void avium_input(avium_text* result, unsigned line);
+void avium_input(avium_text* result, uint32_t line);
 ```
 
 Պահանջներ.
@@ -447,7 +451,7 @@ void avium_input(avium_text* result, unsigned line);
 ## 9. Runtime սխալները
 
 ```c
-_Noreturn void avium_runtime_error(unsigned line, const char* message);
+_Noreturn void avium_runtime_error(uint32_t line, const char* message);
 ```
 
 - Տպում է `stderr`-ին `line: message\n` ձևով։
@@ -602,4 +606,4 @@ ctest --test-dir build-asan -R avium.runtime --output-on-failure
 - [`runtime/design.md`](../runtime/design.md) — նախագծային պայմանագիրը
 - [`09-runtimeabi-spec.md`](09-runtimeabi-spec.md) — LLVM հայտարարությունները
 - [`10-ircodegen-spec.md`](10-ircodegen-spec.md) — runtime-ի կանչերը
-- [`language.md`](language.md) — builtin-ների լեզվական իմաստը
+- [`00-language.md`](00-language.md) — builtin-ների լեզվական իմաստը

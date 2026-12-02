@@ -4,7 +4,7 @@
 **Իրականացման կարգ՝** 01
 **Սկզբնաղբյուր՝** `src/ast.hxx`
 **Թեստեր՝** `tests/ast_test.cxx`
-**Նորմատիվ հիմք՝** [`syntax.md`](syntax.md), [`language.md`](language.md)
+**Նորմատիվ հիմք՝** [`99-syntax.md`](99-syntax.md), [`00-language.md`](00-language.md)
 
 ## 1. Նպատակը և սահմանը
 
@@ -414,7 +414,7 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 
 ## 12. Հղումներ
 
-- [`syntax.md`](syntax.md) — ծառի ձևը
+- [`99-syntax.md`](99-syntax.md) — ծառի ձևը
 - [`04-parser-spec.md`](04-parser-spec.md) — ծառի կառուցումը
 - [`06-semantic-spec.md`](06-semantic-spec.md) — արտաքին իմաստային մոդելը
 - [`07-astlisp-spec.md`](07-astlisp-spec.md) — ծառի տեքստային ներկայացումը

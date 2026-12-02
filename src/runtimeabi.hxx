@@ -35,7 +35,6 @@ struct RuntimeAbi {
     llvm::Function* boolArrayAt;
     llvm::Function* print;
     llvm::Function* input;
-    llvm::Function* sqr;
 };
 
 } // namespace avium

@@ -13,7 +13,7 @@ struct _avium_array {
     size_t length;
 };
 
-static size_t element_size(avium_element_type type, unsigned line)
+static size_t element_size(avium_element_type type, uint32_t line)
 {
     switch( type ) {
         case AVIUM_ARRAY_TEXT:
@@ -27,7 +27,7 @@ static size_t element_size(avium_element_type type, unsigned line)
     avium_runtime_error(line, "Զանգվածի տարրի տիպն անհայտ է։");
 }
 
-static void* array_element_at(avium_array* array, avium_element_type type, double index, unsigned line)
+static void* array_element_at(avium_array* array, avium_element_type type, double index, uint32_t line)
 {
     if( array == NULL )
         avium_runtime_error(line, "Զանգվածային հղումը դատարկ է։");
@@ -44,7 +44,7 @@ static void* array_element_at(avium_array* array, avium_element_type type, doubl
 }
 
 avium_array* avium_array_create(avium_element_type type, double length,
-    unsigned line)
+    uint32_t line)
 {
     const size_t size = element_size(type, line);
     const bool integral = isfinite(length) && trunc(length) == length;
@@ -99,24 +99,24 @@ void avium_array_destroy(avium_array* array)
     free(array);
 }
 
-double avium_array_length(const avium_array* array, unsigned line)
+double avium_array_length(const avium_array* array, uint32_t line)
 {
     if( array == NULL )
         avium_runtime_error(line, "Զանգվածային հղումը դատարկ է։");
     return (double)array->length;
 }
 
-avium_text* avium_text_array_at(avium_array* array, double index, unsigned line)
+avium_text* avium_text_array_at(avium_array* array, double index, uint32_t line)
 {
     return array_element_at(array, AVIUM_ARRAY_TEXT, index, line);
 }
 
-double* avium_real_array_at(avium_array* array, double index, unsigned line)
+double* avium_real_array_at(avium_array* array, double index, uint32_t line)
 {
     return array_element_at(array, AVIUM_ARRAY_REAL, index, line);
 }
 
-bool* avium_bool_array_at(avium_array* array, double index, unsigned line)
+bool* avium_bool_array_at(avium_array* array, double index, uint32_t line)
 {
     return array_element_at(array, AVIUM_ARRAY_BOOL, index, line);
 }

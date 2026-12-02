@@ -159,7 +159,7 @@ TEST_CASE("Semantic analyzer rejects duplicate subroutine names", "[semantic]")
 
 TEST_CASE("Semantic analyzer reserves builtin subroutine names", "[semantic]")
 {
-    for( const auto name : {"Print", "Input", "NUM", "SQR", "STR", "LEN"} ) {
+    for( const auto name : {"Print", "Input", "NUM", "STR", "LEN"} ) {
         DYNAMIC_SECTION(name)
         {
             auto main = subroutine("Main");
@@ -170,6 +170,14 @@ TEST_CASE("Semantic analyzer reserves builtin subroutine names", "[semantic]")
             CHECK(std::get<0>(result.errors.front()) == 5);
         }
     }
+}
+
+TEST_CASE("Semantic analyzer does not reserve names outside the builtin list", "[semantic]")
+{
+    const auto result = analyze({subroutine("Main"), subroutine("SQR", {}, std::nullopt, 5)});
+
+    CHECK(result.valid);
+    CHECK(result.errors.empty());
 }
 
 TEST_CASE("Semantic analyzer binds local declarations and uses", "[semantic]")
@@ -195,6 +203,35 @@ TEST_CASE("Semantic analyzer binds local declarations and uses", "[semantic]")
     REQUIRE(id.has_value());
     CHECK(model.symbol(targetId) == id);
     CHECK(model.symbol(sourceId) == id);
+}
+
+TEST_CASE("DIM names are visible before their textual declaration", "[semantic]")
+{
+    auto use = node<Variable>("later", 2);
+    auto assignment = node<Let>(node<Variable>("result", 2), nullptr, std::move(use), 2);
+    const auto result = analyze({subroutineWithBody("Main",
+        {test::scalarDeclaration("result", ScalarType::Name::Real, 2),
+            std::move(assignment),
+            test::scalarDeclaration("later", ScalarType::Name::Real, 4)})});
+
+    CHECK(result.valid);
+    CHECK(result.errors.empty());
+}
+
+TEST_CASE("DIM inside a block is visible after the block", "[semantic]")
+{
+    auto inner = test::scalarDeclaration("inner", ScalarType::Name::Real, 4);
+    auto branch = node<IfBranch>(node<Boolean>(true, 3),
+        node<Sequence>(NodeList<Statement>{std::move(inner)}, 3), 3);
+    auto conditional = node<If>(NodeList<IfBranch>{std::move(branch)}, nullptr, 3);
+    auto use = node<Variable>("inner", 5);
+    auto assignment = node<Let>(node<Variable>("result", 5), nullptr, std::move(use), 5);
+    const auto result = analyze({subroutineWithBody("Main",
+        {test::scalarDeclaration("result", ScalarType::Name::Real, 2),
+            std::move(conditional), std::move(assignment)})});
+
+    CHECK(result.valid);
+    CHECK(result.errors.empty());
 }
 
 TEST_CASE("Semantic analyzer rejects an undefined variable", "[semantic]")
@@ -482,6 +519,22 @@ TEST_CASE("A function must return on every execution path", "[semantic]")
         CHECK_FALSE(result.valid);
         CHECK(result.errors.size() == 1);
     }
+
+    SECTION("partial IF followed by RETURN")
+    {
+        auto firstReturn = node<Return>(node<Number>(1.0, 4), 4);
+        auto branch = node<IfBranch>(node<Boolean>(true, 3),
+            node<Sequence>(NodeList<Statement>{std::move(firstReturn)}, 3), 3);
+        auto conditional = node<If>(
+            NodeList<IfBranch>{std::move(branch)}, nullptr, 3);
+        auto finalReturn = node<Return>(node<Number>(2.0, 6), 6);
+        const auto result = analyze({subroutine("Main"),
+            subroutineWithBody("Value", {std::move(conditional), std::move(finalReturn)}, {},
+                ScalarType::Name::Real, 2)});
+
+        CHECK(result.valid);
+        CHECK(result.errors.empty());
+    }
 }
 
 TEST_CASE("Assignment checks an inferred expression result type", "[semantic]")
@@ -677,6 +730,26 @@ TEST_CASE("Semantic analyzer checks FOR bounds and step", "[semantic]")
 
     CHECK_FALSE(result.valid);
     CHECK(result.errors.size() == 3);
+}
+
+TEST_CASE("Semantic analyzer rejects every zero FOR step spelling", "[semantic]")
+{
+    NodeList<Statement> loops{
+        node<For>(node<Variable>("first", 2), node<Number>(1.0, 2),
+            node<Number>(3.0, 2), node<Number>(0.0, 2),
+            node<Sequence>(NodeList<Statement>{}, 2), 2),
+        node<For>(node<Variable>("second", 3), node<Number>(1.0, 3),
+            node<Number>(3.0, 3), node<Number>(+0.0, 3),
+            node<Sequence>(NodeList<Statement>{}, 3), 3),
+        node<For>(node<Variable>("third", 4), node<Number>(1.0, 4),
+            node<Number>(3.0, 4), node<Number>(-0.0, 4),
+            node<Sequence>(NodeList<Statement>{}, 4), 4)};
+    const auto result = analyze({subroutineWithBody("Main", std::move(loops))});
+
+    CHECK_FALSE(result.valid);
+    REQUIRE(result.errors.size() == 3);
+    for( const auto& error : result.errors )
+        CHECK(std::get<1>(error) == "FOR-ի քայլը չի կարող լինել 0։");
 }
 
 TEST_CASE("Semantic analyzer rejects an array as a condition", "[semantic]")

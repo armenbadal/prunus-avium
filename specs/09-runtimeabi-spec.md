@@ -74,10 +74,10 @@ RuntimeAbi(module)
 6. Struct-ը **ՉՊԵՏՔ Է** փոխանցվի կամ վերադարձվի LLVM value-ով.
    բոլոր runtime ֆունկցիաները ստանում են `ptr`։
 
-## 4. Runtime ֆունկցիաների ամբողջական աղյուսակը
+## 4. Codegen-ի runtime ֆունկցիաների ամբողջական աղյուսակը
 
-`line`-ը `unsigned` է (`i32` ըստ C ABI-ի), `size_t`-ը՝ `iN`,
-`bool`-ը՝ `i1`, `REAL`-ը՝ `double`։
+`line`-ը `uint32_t` է (`i32`), `avium_text_compare`-ի արդյունքը՝ `int32_t`
+(`i32`), `size_t`-ը՝ `iN`, `bool`-ը՝ `i1`, `REAL`-ը՝ `double`։
 
 ### 4.1. Տեքստեր
 
@@ -125,11 +125,12 @@ RuntimeAbi(module)
 |---|---|---|---|
 | `avium_print` | `void` | `(ptr value, i32 line)` | `Print(TEXT)` |
 | `avium_input` | `void` | `(ptr result, i32 line)` | `Input() AS TEXT` |
-| `avium_sqr` | `double` | `(double value, i32 line)` | `SQR(REAL)` |
 
 `avium_print_real`-ը և `avium_print_bool`-ը **ՉԵՆ** հայտարարվում
 `RuntimeAbi`-ում, քանի որ ներկա `Print`-ը միայն `TEXT` է ընդունում։
 Դրանք մնում են runtime-ի public ABI-ում ապագա overload-ի համար։
+`avium_sqr`-ը նույնպես runtime-ի public C helper է, բայց չի հայտարարվում,
+քանի որ `SQR`-ը ներկա լեզվի ներդրված ենթածրագիր չէ։
 
 ## 5. `RuntimeAbi`-ի դաշտերը
 
@@ -156,7 +157,6 @@ struct RuntimeAbi {
     llvm::Function* boolArrayAt;
     llvm::Function* print;
     llvm::Function* input;
-    llvm::Function* sqr;
 };
 ```
 
@@ -172,9 +172,13 @@ struct RuntimeAbi {
    `ZExt` attribute, քանի որ C ABI-ն `bool`-ը փոխանցում է
    զրոյով ընդլայնված։
 5. `avium_text_compare`-ի վերադարձի տիպը **ՊԱՐՏԱՎՈՐ Է** լինի C
-   `int`-ի լայնությամբ (`sizeof(int) * CHAR_BIT`), ոչ ֆիքսված `i32`։
-6. `line` պարամետրերի տիպը **ՊԱՐՏԱՎՈՐ Է** լինի C `unsigned`-ի
-   լայնությամբ, ոչ ֆիքսված `i32`։
+   `int32_t` (`i32`), քանի որ runtime-ի C ABI-ն օգտագործում է ֆիքսված
+   լայնություն։
+6. `line` պարամետրերի տիպը **ՊԱՐՏԱՎՈՐ Է** լինի C `uint32_t`
+   (`i32`), քանի որ runtime-ի C ABI-ն օգտագործում է ֆիքսված լայնություն։
+7. Նույն module-ի վրա կրկնակի կառուցումը **ՊԱՐՏԱՎՈՐ Է** լինի
+   idempotent. Գոյություն ունեցող նույն ստորագրությամբ հայտարարությունները
+   վերօգտագործվում են, և չեն ստեղծվում `.1`/`.2` կրկնօրինակներ։
 
 ## 6. Սխալների վարքը
 
@@ -184,16 +188,17 @@ struct RuntimeAbi {
 | Իրավիճակ | Պահանջվող վարք |
 |---|---|
 | Module-ը չունի DataLayout | Ծրագրավորողի սխալ. կանչողը պարտավոր է նախապես կարգավորել |
-| Նույն անունով ֆունկցիա արդեն կա | Պետք է վերադարձնել գոյություն ունեցողը կամ բացահայտ սխալ, ոչ կրկնօրինակ |
+| Նույն անունով ֆունկցիա արդեն կա | Նույն ստորագրությամբ՝ վերօգտագործել գոյություն ունեցողը. տարբեր ստորագրությունը՝ պայմանագրի խախտում, ոչ նոր կրկնօրինակ |
 | `textType`-ը կանչի պահին opaque է | Պետք է լրացնել body-ն, ոչ թողնել opaque |
 | Target-ը չի աջակցվում | Դա IRCodeGen-ի `configureTarget`-ի սխալն է, ոչ RuntimeAbi-ինը |
 
-Ներկա իրականացումը `declareFunction`-ով միշտ ստեղծում է նոր
-`llvm::Function`։ Եթե `RuntimeAbi`-ն կրկնակի կառուցվի նույն module-ի
-համար, LLVM-ը կստեղծի `.1`, `.2` անուններով կրկնօրինակներ։ Ուստի
-**ՊԱՐՏԱՎՈՐ Է** պահպանել «մեկ RuntimeAbi մեկ module-ի համար»
-կանոնը, կամ ապագայում անցնել `getOrInsertFunction`-ի։ Այս պահանջը
-պետք է ամրագրվի թեստով։
+`declareFunction`-ը նախ փնտրում է module-ում համանուն ֆունկցիա։ Եթե
+ստորագրությունը համընկնում է, վերադարձնում է գոյություն ունեցողը, այլապես
+համարում է դա մոդուլի/կանչողի պայմանագրի խախտում (ներքին `assert`)։
+Այսպիսով `RuntimeAbi`-ի կրկնակի կառուցումը նույն module-ի վրա idempotent է
+և չի ստեղծում `.1`/`.2` կրկնօրինակներ։ Այս վարքը ամրագրված է
+`tests/runtimeabi_test.cxx`-ի «Runtime ABI construction is idempotent for one
+module» թեստով։
 
 ## 7. Ինվարիանտներ
 
@@ -203,14 +208,14 @@ struct RuntimeAbi {
 - Ամեն հայտարարություն ունի ճշտիվ C անուն և ստորագրություն։
 - `sizeType`-ը համապատասխանում է module-ի DataLayout-ին։
 - `strBool`-ի `ZExt`-ը դրված է ճիշտ պարամետրի վրա։
-- Կրկնվող `RuntimeAbi` չկա նույն module-ում (կամ ապագա
-  `getOrInsertFunction`-ը idempotent է)։
+- Կրկնակի `RuntimeAbi`-ն idempotent է. նույն module-ում չեն ստեղծվում
+  `.1`/`.2` կրկնօրինակներ։
 
 ## 8. Ճշտության չափանիշներ
 
 ### 8.1. Ֆունկցիոնալ
 
-1. Բոլոր C ABI ֆունկցիաները հայտարարված են ճշտիվ անունով և
+1. Բոլոր codegen-ին անհրաժեշտ C ABI ֆունկցիաները հայտարարված են ճշտիվ անունով և
    ստորագրությամբ։
 2. `%avium.text`-ի offset-ները, չափը և alignment-ը համընկնում են
    C-ի հետ։
@@ -230,7 +235,7 @@ struct RuntimeAbi {
 | `size_t` լայնություն | DataLayout-ի հետ համապատասխանություն | `runtimeabi_test.cxx` |
 | `bool` storage | `i8` `owned` | `runtimeabi_test.cxx` |
 | `strBool` ZExt | attribute | պետք է ավելացվի |
-| Կրկնակի RuntimeAbi | չկա կրկնօրինակ | պետք է ավելացվի |
+| Կրկնակի RuntimeAbi | նույն ֆունկցիաները, անփոփոխ քանակ | `runtimeabi_test.cxx` |
 | C ABI probe | C-ից դաշտերի offset-ներ | `runtime_abi_probe.c` |
 | Verify | module-ը վավեր է | պետք է ավելացվի |
 
@@ -246,23 +251,20 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 
 - `%avium.text`-ի named struct-ը՝ `{ptr, size_t, i8}`,
 - `size_t`-ի լայնությունը՝ DataLayout-ից,
-- բոլոր 20 runtime ֆունկցիաների հայտարարությունները,
+- լեզվի lowering-ի համար անհրաժեշտ 19 runtime ֆունկցիաների հայտարարությունները,
 - `strBool`-ի `ZExt` attribute-ը,
 - C/LLVM ABI layout-ի թեստը,
-- բոլոր պարտադիր entry point-ների թեստը։
+- բոլոր պարտադիր entry point-ների թեստը,
+- կրկնակի `RuntimeAbi`-ի idempotence-ի թեստը։
 
 Բացեր.
 
-1. Կրկնակի `RuntimeAbi`-ի դեմ պաշտպանություն չկա. ներկա
-   `declareFunction`-ը կստեղծի կրկնօրինակ։ Պահանջը փաստաթղթավորված է,
-   բայց կոդը դեռ չի պարտադրում այն։ Կարելի է անցնել
-   `getOrInsertFunction`-ի կամ ավելացնել assert/թեստ։
-2. `avium_print_real`/`avium_print_bool`-ը դիտավորյալ բացակայում են։
+1. `avium_print_real`/`avium_print_bool`-ը դիտավորյալ բացակայում են։
    Եթե ապագայում `Print`-ը ստանա overload, աղյուսակը պետք է
    ընդլայնվի և՛ այստեղ, և՛ runtime-ում, և՛ ABI թեստում։
-3. `avium_element_type`-ի `i32` ենթադրությունը հիմնված է ընթացիկ C
+2. `avium_element_type`-ի `i32` ենթադրությունը հիմնված է ընթացիկ C
    ABI-ի վրա. այլ target-ի դեպքում պետք է վերանայվի։
-4. ABI-ի versioning չկա. runtime-ի և codegen-ի անհամատեղելի
+3. ABI-ի versioning չկա. runtime-ի և codegen-ի անհամատեղելի
    տարբերակները կբացահայտվեն միայն link/վարքով։
 
 ## 10. Հղումներ

@@ -6,27 +6,27 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static void finish_output(unsigned line)
+static void finish_output(uint32_t line)
 {
     if( fputc('\n', stdout) == EOF || fflush(stdout) == EOF )
         avium_runtime_error(line, "Արժեքն արտածել չհաջողվեց։");
 }
 
-void avium_print_bool(bool value, unsigned line)
+void avium_print_bool(bool value, uint32_t line)
 {
     if( fputs(value ? "TRUE" : "FALSE", stdout) == EOF )
         avium_runtime_error(line, "Արժեքն արտածել չհաջողվեց։");
     finish_output(line);
 }
 
-void avium_print_real(double value, unsigned line)
+void avium_print_real(double value, uint32_t line)
 {
     if( fprintf(stdout, "%.17g", value) < 0 )
         avium_runtime_error(line, "Արժեքն արտածել չհաջողվեց։");
     finish_output(line);
 }
 
-void avium_print(const avium_text* value, unsigned line)
+void avium_print(const avium_text* value, uint32_t line)
 {
     if( value == NULL )
         avium_runtime_error(line, "Արտածվող տեքստի հասցեն դատարկ է։");
@@ -35,7 +35,7 @@ void avium_print(const avium_text* value, unsigned line)
     finish_output(line);
 }
 
-void avium_input(avium_text* result, unsigned line)
+void avium_input(avium_text* result, uint32_t line)
 {
     if( result == NULL )
         avium_runtime_error(line, "Տեքստի արդյունքի հասցեն դատարկ է։");
