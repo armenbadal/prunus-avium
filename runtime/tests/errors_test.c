@@ -85,9 +85,9 @@ static void error_array_negative(void)
     (void)avium_array_create(AVIUM_ARRAY_REAL, -1.0, 1);
 }
 
-static void error_array_fraction(void)
+static void error_array_truncates_to_zero(void)
 {
-    (void)avium_array_create(AVIUM_ARRAY_REAL, 2.5, 1);
+    (void)avium_array_create(AVIUM_ARRAY_REAL, 0.5, 1);
 }
 
 static void error_array_too_large(void)
@@ -153,7 +153,7 @@ int main(void)
     assert(avium_test_expect_failure(error_text_num_invalid));
     assert(avium_test_expect_failure(error_array_zero));
     assert(avium_test_expect_failure(error_array_negative));
-    assert(avium_test_expect_failure(error_array_fraction));
+    assert(avium_test_expect_failure(error_array_truncates_to_zero));
     assert(avium_test_expect_failure(error_array_too_large));
     assert(avium_test_expect_failure(error_array_length_null));
     assert(avium_test_expect_failure(error_array_at_null));

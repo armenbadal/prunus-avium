@@ -26,6 +26,12 @@ int main(void)
     assert(*avium_real_array_at(reals, 2, 5) == 2.5);
     avium_array_destroy(reals);
 
+    avium_array* truncated = avium_array_create(AVIUM_ARRAY_REAL, 2.5, 6);
+    assert(truncated != NULL);
+    assert(avium_array_length(truncated, 7) == 2.0);
+    assert(*avium_real_array_at(truncated, 1, 8) == 0.0);
+    avium_array_destroy(truncated);
+
     avium_array* flags = avium_array_create(AVIUM_ARRAY_BOOL, 2, 6);
     assert(flags != NULL);
     for( int index = 0; index < 2; ++index )

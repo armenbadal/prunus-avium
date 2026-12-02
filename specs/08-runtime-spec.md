@@ -339,19 +339,20 @@ avium_array* avium_array_create(avium_element_type type, double length,
 Պահանջներ.
 
 1. `type`-ը **ՊԱՐՏԱՎՈՐ Է** լինի երեքից մեկը. անհայտը runtime սխալ է։
-2. `length`-ը **ՊԱՐՏԱՎՈՐ Է** լինի վերջավոր, դրական և ամբողջ
-   (`isfinite(length) && trunc(length) == length`), և ոչ ավելի քան
-   `2^DBL_MANT_DIG` (2^53 `double`-ի համար)։
-3. `length`-ը **ՊԱՐՏԱՎՈՐ Է** ներկայացվի `size_t`-ով և չառաջացնի
+2. `length`-ը **ՊԱՐՏԱՎՈՐ Է** լինի վերջավոր և դրական։ Տարրերի քանակը
+   որոշվում է `trunc(length)` ամբողջ մասով, որը պետք է լինի առնվազն `1`
+   և ոչ ավելի քան `2^DBL_MANT_DIG` (2^53 `double`-ի համար)։
+3. `trunc(length)`-ը **ՊԱՐՏԱՎՈՐ Է** ներկայացվի `size_t`-ով և չառաջացնի
    `count * element_size` overflow։
 4. Buffer-ը **ՊԱՐՏԱՎՈՐ Է** զրոյացվի (`calloc`). `REAL`-ը ստանում է
    `0.0`, `BOOL`-ը՝ `false`։
 5. `TEXT` զանգվածի բոլոր տարրերը **ՊԱՐՏԱՎՈՐ Է** սկզբնավորվեն դատարկ,
    չսեփականացված տեքստով, որպեսզի հետագա move-assign-ը անվտանգ լինի։
-6. Զրո կամ բացասական չափը, ոչ ամբողջը, `NaN`/`inf`-ը, չափից մեծը
+6. `NaN`/`inf` չափը, զրո կամ բացասական ամբողջ մասը, չափից մեծը
    և allocation-ի ձախողումը **ՊԱՐՏԱՎՈՐ Է** ավարտվեն runtime սխալով։
+   `2.5`-ի նման դրական կոտորակային չափը վավեր է և տալիս է 2 տարր։
 7. Հաջողության դեպքում վերադարձվում է վավեր descriptor և
-   `length` տարր։
+   `trunc(length)` տարր։
 
 ### 7.3. `avium_array_destroy`
 
@@ -558,7 +559,8 @@ _Noreturn void avium_runtime_error(uint32_t line, const char* message);
 - `avium_text_destroy(NULL)` և կրկնվող destroy՝ անվտանգ։
 - `avium_text_compare` դատարկ և տարբեր երկարության տեքստեր։
 - `NUM`՝ բացատանիշեր, մասնակի, դատարկ, overflow, `inf`/`nan`։
-- Զանգվածի `NaN`/`inf`/բացասական/ոչ ամբողջ/զրո չափեր։
+- Զանգվածի `NaN`/`inf`/1-ից փոքր/զրո ամբողջ մասով չափերը, ինչպես նաև
+  `2.5 → 2` truncation-ը։
 - Ինդեքս՝ բացասական, `length`, ոչ ամբողջ, `NaN`։
 - `TEXT` զանգվածի տարրի overwrite և destroy։
 - `Input`՝ EOF առանց տվյալի, CRLF, երկար տող, embedded NUL։

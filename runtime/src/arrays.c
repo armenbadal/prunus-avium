@@ -47,13 +47,14 @@ avium_array* avium_array_create(avium_element_type type, double length,
     uint32_t line)
 {
     const size_t size = element_size(type, line);
-    const bool integral = isfinite(length) && trunc(length) == length;
+    const bool finite = isfinite(length);
+    const double count_value = trunc(length);
     const double largest_exact_length = ldexp(1.0, DBL_MANT_DIG);
-    const bool representable = length <= largest_exact_length && length <= (double)SIZE_MAX;
-    if( !integral || length <= 0.0 || !representable )
-        avium_runtime_error(line, "Զանգվածի չափը պետք է լինի դրական ամբողջ թիվ։");
+    const bool representable = count_value >= 1.0 && count_value <= largest_exact_length && count_value <= (double)SIZE_MAX;
+    if( !finite || !representable )
+        avium_runtime_error(line, "Զանգվածի չափի ամբողջ մասը պետք է լինի առնվազն 1։");
 
-    const size_t count = (size_t)length;
+    const size_t count = (size_t)count_value;
     if( count > SIZE_MAX / size )
         avium_runtime_error(line, "Զանգվածը չափազանց մեծ է։");
 
