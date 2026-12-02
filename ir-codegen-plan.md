@@ -24,6 +24,193 @@ Scanner → Parser → AST → SemanticAnalyzer
                  avium-runtime
 ```
 
+## Հիմնական պլան
+
+> Այս բաժինը IRCodeGen-ի կարճ, գործնական քարտեզն է։ Առանձին
+> lowering-ների մանրամասն նկարագրությունը՝ ստորև «Իրականացման փուլերը»
+> բաժնում։
+
+### 1. Սահմանը և արդյունքը
+
+- **Մուտք.** semantic-որեն վավեր `Program` + `SymbolTable` + `SemanticModel`։
+- **Ելք.** `llvm::verifyModule()`-ով ստուգված `llvm::Module`։
+- **Այս բլոկում չեն.** object file-ի ստեղծումը, runtime-ի հետ link-ը, CLI-ն և
+  executable-ը. դրանք Փուլ 8-ն են։
+- Ամեն ենթափուլ ավարտվում է աշխատող build-ով, `ctest`-ով և վավեր IR-ով։
+
+### 2. Կոդի ներքին ճարտարապետությունը
+
+`IRCodeGen`-ը պետք է ունենա ոչ թե մեկ մեծ `emit()` ֆունկցիա, այլ հստակ
+վիճակ և փոքր օժանդակ մեխանիզմներ.
+
+```text
+IRCodeGen
+├── module / builder / runtime / context
+├── functions: SymbolId → llvm::Function*
+├── current frame: FunctionFrame*
+├── text literal cache
+└── helpers
+    ├── allocaInEntry(type, name)
+    ├── defaultValue(const Type&)
+    ├── constantText(std::string_view)
+    ├── fail(const Node&, message)
+    └── emitCleanup()
+```
+
+`FunctionFrame`՝ մեկ ենթածրագրի ամբողջ վիճակը.
+
+```text
+FunctionFrame
+├── llvm::Function* function
+├── SymbolId subroutine
+├── entry block / body block / cleanup block
+├── SymbolId → Storage
+├── destructible locals and temporaries
+├── scalar return slot
+├── text result pointer (TEXT function-ի դեպքում)
+└── current return type
+```
+
+`Storage`՝ փոփոխականի ֆիզիկական տեղը.
+
+```text
+Storage
+├── llvm::AllocaInst* slot
+├── const Type* type
+├── VariableStorage kind   // Local, Parameter, ForVariable
+├── bool destroy           // local TEXT/array-ը cleanup-ում ոչնչացնե՞լ
+└── bool borrowedArray     // parameter-ը չի ոչնչացվում
+```
+
+`RValue`՝ արտահայտության արդյունքը.
+
+```text
+RValue
+├── llvm::Value* value
+├── const Type* type
+├── Kind { Scalar, Text, Array }
+└── bool owned             // միայն TEXT-ի համար
+```
+
+Կարևոր կանոններ.
+
+- Scalar-ը վերադարձվում է LLVM արժեքով (`double`, `i1`)։
+- `TEXT`-ը՝ `%avium.text*` storage-ի pointer-ով. `owned` դրոշը որոշում է՝
+  արդյոք արտահայտության ավարտից հետո պետք է `avium_text_destroy`։
+- Զանգվածը՝ `avium_array*` descriptor-ի pointer-ով. այն borrowed է, եթե
+  պարամետր է, և local, եթե `DIM`-ով է ստեղծվել։
+- Բոլոր `alloca`-ները՝ entry block-ում. դա կանխում է loop-ի մեջ stack-ի
+  աճը և cleanup-ը դարձնում է կանխատեսելի։
+
+### 3. Իրականացման կտորները
+
+| # | Կտոր | Ինչ է ներառում | Ընդունման թեստ |
+|---|---|---|---|
+| 1 | Frame և default արժեքներ | entry/body/cleanup block, parameter storage, return slot, `REAL 0.0`, `BOOL false`, դատարկ `TEXT`, `null` array | դատարկ `Main`, պարամետրեր, cleanup առանց crash-ի |
+| 2 | Scalar արտահայտություններ և `LET` | `Number`, `Boolean`, `Variable`, `Unary`, `Binary`, scalar `LET`, scalar `RETURN` | թվաբանություն, համեմատություն, `NOT`, short-circuit, early return |
+| 3 | Կառավարման հոսք | `IF`/`ELSEIF`/`ELSE`, `WHILE`, `FOR`, բոլոր `RETURN`-ները cleanup-ով | nested block-եր, դատարկ մարմիններ, դրական/բացասական `STEP` |
+| 4 | User subroutine-ներ | `CALL`, `Apply`, արգումենտների փոխանցում, forward/recursive calls, `TEXT` result ABI | recursion, mutual calls, բազմաթիվ արգումենտներ |
+| 5 | `TEXT` և builtin-ներ | literal-ի global handle, local/parameter/result ownership, `&`, համեմատություն, `Print`, `Input`, `NUM`, `SQR`, `STR`, `LEN` | Hello World, overwrite/self-assignment, loop-ի մեջ temporary-ներ |
+| 6 | Զանգվածներ | descriptor, `DIM`, `a[i]`, `LEN(array)`, `TEXT` array, by-reference parameter, կրկնվող `DIM` | բոլոր element type-երը, սահմանային index, array mutation |
+| 7 | Կայունացում | unsupported node-երի error path, բացակայող semantic binding-ներ, verifier, ownership-ի եզրեր | `verifyModule`, ASan/LSan, negative tests |
+
+Յուրաքանչյուր կտորից հետո `book/ch07-llvm-ir.md`-ում ավելացվում է
+համապատասխան բաժինը։ Գիրքը չի գրվում վերջում առանձին։
+
+### 4. Հանգույցների mapping-ը
+
+| AST | Lowering-ի էությունը |
+|---|---|
+| `Program` | `generate()`-ի մուտքն է. ենթածրագրերը հայտարարվում են, հետո՝ մարմինները |
+| `Subroutine` | `FunctionFrame`, entry/body/cleanup, parameter-ների պատճենում, result slot |
+| `Sequence` | հաջորդական `emit`՝ terminator-ից հետո հրաման չավելացնելով |
+| `Dim` | local storage-ի վերականգնում. scalar-ը՝ default, text-ը՝ դատարկ, array-ը՝ destroy + create |
+| `Let` | scalar store; text-ը՝ move/copy-assign; array element-ը՝ accessor + store/move |
+| `If` / `IfBranch` | condition/then/next/merge block-եր |
+| `While` | condition/body/exit block-եր |
+| `For` | begin/end/step-ը մեկ անգամ, counter slot, դրական/բացասական քայլի condition |
+| `Call` | procedure call՝ առանց արդյունքի |
+| `Return` | scalar-ը՝ return slot, text-ը՝ result pointer, ապա branch cleanup |
+| `Boolean`, `Number` | համապատասխան LLVM constant |
+| `Text` | global `%avium.text` handle՝ `owned = false` |
+| `Variable` | storage-ից load կամ text/array pointer |
+| `Unary` | `fneg`, `xor i1 true` կամ no-op |
+| `Binary` | թվաբանություն, `fcmp`/`icmp`, `avium_text_compare`, `Index`-ի accessor |
+| `Apply` | user function call կամ builtin runtime call |
+| `Index` | `avium_*_array_at`; `TEXT`-ի դեպքում՝ element pointer |
+
+### 5. ABI-ի հիշեցում
+
+| Կեռաս | LLVM | Նշում |
+|---|---|---|
+| `REAL` | `double` | պարամետր և վերադարձ |
+| `BOOL` | `i1` | պարամետր և վերադարձ |
+| `TEXT` | `ptr` | `%avium.text` storage-ի հասցե |
+| զանգված | `ptr` | borrowed `avium_array*` |
+| procedure | `void` | արժեք չի վերադարձնում |
+| `TEXT` function | `void` | առաջին `ptr` պարամետրը result storage-ն է |
+
+`%avium.text`-ը ունի `{ ptr data, size_t length, i8 owned }` layout։
+`owned`-ը C ABI-ում մեկ բայթ է, ոչ `i1`։ Զանգվածի `BOOL` element-ը C
+սահմանին նույնպես պետք է կարդալ/գրել `i8`-ով, ապա փոխարկել `i1`-ի։
+
+### 6. Ownership-ի և cleanup-ի հիմնական կանոնները
+
+1. Entry block-ում բոլոր slot-երը ստանում են անվտանգ default արժեք։
+2. `TEXT` parameter-ը entry-ում պատճենվում է local storage-ում
+   (`avium_text_copy`) և cleanup-ում ոչնչացվում է։
+3. `TEXT` local-ը cleanup-ում ոչնչացվում է՝ անկախ նրանից՝ owned է, թե
+   borrowed. `avium_text_destroy`-ը borrowed-ի համար no-op է։
+4. Borrowed արժեքը գոյություն ունեցող storage-ին վերագրելիս՝
+   `avium_text_copy_assign`, owned temporary-ն՝ `avium_text_move_assign`։
+5. `TEXT` temporary-ն օգտագործելուց անմիջապես հետո release-վում է. cleanup-ը
+   միայն վերջին ցանցն է, որպեսզի loop-ում temporary-ները չկուտակվեն։
+6. `TEXT` function-ի result storage-ը պատկանում է caller-ին. callee-ն այն
+   cleanup-ում չի ոչնչացնում, այլ միայն move/copy է անում վերադարձի պահին։
+7. Local array-ը cleanup-ում ոչնչացվում է, borrowed array parameter-ը՝ ոչ։
+8. Բոլոր `RETURN`-ները branch են անում ընդհանուր cleanup block, որտեղից
+   հետո կատարվում է scalar `ret` կամ `ret void`։
+9. Terminator ունեցող block-ում այլևս հրահանգ չի ավելացվում. ստուգումը՝
+   `block->empty() || !block->back().isTerminator()`։
+
+### 7. Թեստերի մատրիցը
+
+| Մակարդակ | Ինչ ենք ստուգում |
+|---|---|
+| Unit | `IRCodeGen`-ի կոնկրետ հանգույցի signature-ը, block-երը, runtime call-երը |
+| Structural | `verifyModule`, function count, block count, PHI, branch-եր, attribute-ներ |
+| Negative | unsupported node, բացակայող binding, invalid IR, runtime-ի սահմանային դեպքեր |
+| End-to-end | `.bas → .ll → .o → runtime link → executable`՝ սպասված stdout/stderr/exit |
+| Sanitizer | text/array ownership-ի բոլոր ուղիները ASan/LSan-ով |
+
+Մեծ IR snapshot-ներ չեն օգտագործվում. նախընտրելի են verifier-ը, կառուցվածքային
+ստուգումները և փոքր, կայուն IR հատվածները։
+
+### 8. Ավարտվածության չափանիշը
+
+- Բոլոր վավեր Կեռաս ծրագրերը, ներառյալ text/array/input-ը, ստանում են վավեր
+  IR և հասնում են execution փուլին։
+- Codegen-ում չկա «unsupported» ճյուղ վավեր AST հանգույցների համար։
+- Բոլոր `RETURN`-ները, loop-երը, nested block-երը անցնում են verifier-ով և
+  չեն կուտակում temporary ownership։
+- Text/array ownership-ը մաքուր է ASan/LSan-ով։
+- `book/ch07-llvm-ir.md`-ը համապատասխանում է իրականացմանը։
+
+### 9. Ռիսկեր և բաց հարցեր
+
+- `TEXT` temporary-ների կյանքը loop-երում. release-ը պետք է լինի
+  օգտագործումից անմիջապես հետո, ոչ միայն cleanup-ում։
+- `TEXT` self-assignment և array element-ի overwrite. `copy_assign`-ը
+  պետք է լինի առաջին ընտրությունը։
+- `BOOL` array-ի `i1`/`i8` տարբերությունը C ABI-ի սահմանին։
+- `TEXT` function-ի result storage-ը՝ caller-ի temporary, ոչ callee-ի local։
+- `FOR`-ի counter-ի փոփոխումը մարմնում. condition-ը և increment-ը պետք է
+  օգտագործեն ընթացիկ արժեքը։
+- Կրկնվող `DIM`-ը loop-ում. array/text-ի հին արժեքը պետք է ոչնչացվի մինչև
+  նորը ստեղծելը։
+- `Print`-ի strict `TEXT` կամ overload որոշումը ազդում է builtin-ների
+  lowering-ի վրա. նախընտրելի է strict տարբերակը։
+
 ## Ներկա վիճակը
 
 Frontend-ը և runtime-ը պատրաստ են backend-ի հետ ինտեգրմանը․
@@ -34,9 +221,11 @@ Frontend-ը և runtime-ը պատրաստ են backend-ի հետ ինտեգրմա
 - `SymbolTable`-ը պահում է ենթածրագրերի ստորագրություններն ու local, parameter և
   `FOR` փոփոխականների storage դերը։
 - `avium-runtime`-ը առանձին C17 static library է և իրականացնում է տեքստերը,
-  զանգվածները, I/O-ն, `NUM`, `STR`, `LEN`, `SQR` ու runtime սխալները։
+  զանգվածները, I/O-ն, `NUM`, `STR`, `LEN`, `SQR` ու runtime սխալները։ Տեքստի
+  համար կա նաև `avium_text_copy_assign`-ը, իսկ runtime-ի text/array/IO/error
+  ուղիները ծածկված են առանձին C թեստերով և անցնում են ASan/LSan-ով։
 - CMake-ը գտնում և կապում է LLVM Core/Support-ը compiler-ի ու test executable-ի
-  հետ։
+  հետ։ `AVIUM_SANITIZE` option-ով հասանելի է sanitizer build-ը։
 
 `IRCodeGen`-ի հիմքը նույնպես պատրաստ է․
 
@@ -66,11 +255,15 @@ Frontend-ը և runtime-ը պատրաստ են backend-ի հետ ինտեգրմա
   վերադարձնում է `Error`, ոչ թե կանչում `llvm::report_fatal_error()`։
 - Թեստերը ծածկում են դատարկ `Main`-ը, մի քանի ենթածրագրի նախնական հայտարարումը,
   C entry point-ը, module verification-ը և unsupported հանգույցի error path-ը։
+- Դատարկ `Main`-ի block terminator-ի assertion-ը ուղղված է. block-ում հրահանգ
+  ավելացնելուց առաջ ստուգվում է `empty()`/`isTerminator()` վիճակը։
 - Հաջող pipeline-ի դեպքում CLI-ն LLVM IR-ը տպում է `stdout`, իսկ codegen-ի սխալի
   դեպքում հաղորդագրությունը՝ `stderr` և ավարտվում է `EXIT_FAILURE`-ով։
 
-Դեռ իրականացված չեն փոփոխականների storage-ը, արտահայտությունները,
-statement-ների իրական lowering-ը և cleanup-ը։ `book/ch07-llvm-ir.md`-ը լրացվում
+M0-ն (կանաչ build/test) և M1-ը (runtime ABI, `avium_text_copy_assign` և
+runtime թեստեր) ավարտված են։ Դեռ իրականացված չեն փոփոխականների storage-ը,
+արտահայտությունները, statement-ների իրական lowering-ը և cleanup-ը.
+հաջորդը M2-ն է՝ frame-ը և scalar codegen-ը։ `book/ch07-llvm-ir.md`-ը լրացվում
 է implementation-ին զուգահեռ։
 
 ## Անփոփոխ նախագծային պայմանագրեր
