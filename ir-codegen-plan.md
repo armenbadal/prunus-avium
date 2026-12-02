@@ -136,8 +136,9 @@ integration test-ով։ Դաշտերը հասցեագրվում են typed GEP-�
 
 - Text literal-ը borrowed է։ `Input`, `STR`, concatenation և text-returning
   function-ը owned արժեք են ստեղծում։
-- Borrowed text-ը պահելիս օգտագործվում է `avium_text_copy`, owned temporary-ն
-  փոխանցելիս՝ `avium_text_move_assign`։
+- Borrowed text-ը գոյություն ունեցող storage-ին վերագրելիս օգտագործվում է
+  `avium_text_copy_assign`, դատարկ storage-ում պատճենելիս՝ `avium_text_copy`,
+  owned temporary-ն փոխանցելիս՝ `avium_text_move_assign`։
 - Ամեն owned local կամ temporary ոչնչացվում է ճիշտ մեկ անգամ։ Բոլոր `RETURN`-ները
   անցնում են ընդհանուր cleanup epilogue-ով։
 - Array slot-ը ստեղծվում է entry block-ում, բայց allocation-ը կատարվում է հենց

@@ -44,6 +44,7 @@ RuntimeAbi::RuntimeAbi(llvm::Module& module)
 
     textCreate = declareFunction(module, "avium_text_create", voidType, {pointerType, pointerType, sizeType, unsignedType});
     textCopy = declareFunction(module, "avium_text_copy", voidType, {pointerType, pointerType, unsignedType});
+    textCopyAssign = declareFunction(module, "avium_text_copy_assign", voidType, {pointerType, pointerType, unsignedType});
     textDestroy = declareFunction(module, "avium_text_destroy", voidType, {pointerType});
     textMoveAssign = declareFunction(module, "avium_text_move_assign", voidType, {pointerType, pointerType});
     textConcat = declareFunction(module, "avium_text_concat", voidType, {pointerType, pointerType, pointerType, unsignedType});

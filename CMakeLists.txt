@@ -4,6 +4,18 @@ project(prunus VERSION 0.0.1 LANGUAGES C CXX)
 
 include(CTest)
 
+set(AVIUM_SANITIZE "" CACHE STRING
+    "Sanitizer list for Clang/GCC, for example address,undefined")
+
+if(AVIUM_SANITIZE)
+    if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+        add_compile_options(-fsanitize=${AVIUM_SANITIZE} -fno-omit-frame-pointer)
+        add_link_options(-fsanitize=${AVIUM_SANITIZE})
+    else()
+        message(WARNING "AVIUM_SANITIZE is supported only with Clang or GCC")
+    endif()
+endif()
+
 find_package(LLVM CONFIG REQUIRED)
 
 separate_arguments(AVIUM_LLVM_DEFINITIONS NATIVE_COMMAND

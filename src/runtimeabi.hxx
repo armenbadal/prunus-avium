@@ -18,6 +18,7 @@ struct RuntimeAbi {
     llvm::IntegerType* sizeType;
     llvm::Function* textCreate;
     llvm::Function* textCopy;
+    llvm::Function* textCopyAssign;
     llvm::Function* textDestroy;
     llvm::Function* textMoveAssign;
     llvm::Function* textConcat;

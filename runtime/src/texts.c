@@ -23,6 +23,8 @@ void avium_text_create(avium_text* result, const char* data, size_t length,
 {
     if( result == NULL )
         avium_runtime_error(line, "Տեքստի արդյունքի հասցեն դատարկ է։");
+    if( length != 0 && data == NULL )
+        avium_runtime_error(line, "Տեքստի տվյալների հասցեն դատարկ է։");
     if( length == SIZE_MAX )
         avium_runtime_error(line, "Տեքստը չափազանց երկար է։");
 
@@ -45,7 +47,23 @@ void avium_text_copy(avium_text* result, const avium_text* value, unsigned line)
 {
     if( value == NULL )
         avium_runtime_error(line, "Պատճենվող տեքստի հասցեն դատարկ է։");
+    if( result == value )
+        avium_runtime_error(line, "Պատճենման արդյունքը չի կարող համընկնել աղբյուրի հետ։");
     avium_text_create(result, value->data, value->length, line);
+}
+
+void avium_text_copy_assign(avium_text* target, const avium_text* source,
+    unsigned line)
+{
+    if( target == NULL )
+        avium_runtime_error(line, "Տեքստի նպատակային հասցեն դատարկ է։");
+    if( source == NULL )
+        avium_runtime_error(line, "Պատճենվող տեքստի հասցեն դատարկ է։");
+    if( target == source )
+        return;
+
+    avium_text_destroy(target);
+    avium_text_copy(target, source, line);
 }
 
 void avium_text_destroy(avium_text* value)
@@ -75,6 +93,8 @@ void avium_text_concat(avium_text* result, const avium_text* left,
         avium_runtime_error(line, "Տեքստի արդյունքի հասցեն դատարկ է։");
     if( left == NULL || right == NULL )
         avium_runtime_error(line, "Միացվող տեքստի հասցեն դատարկ է։");
+    if( result == left || result == right )
+        avium_runtime_error(line, "Միացման արդյունքը չի կարող համընկնել արգումենտի հետ։");
     if( left->length > SIZE_MAX - right->length )
         avium_runtime_error(line, "Տեքստը չափազանց երկար է։");
 

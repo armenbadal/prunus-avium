@@ -82,7 +82,9 @@ Keep runtime C tests in `runtime/tests/` and register them in
 `runtime/tests/CMakeLists.txt`. Codegen tests should verify the generated
 module with `llvm::verifyModule` and check structural properties rather than
 large IR snapshots. The parser example test only checks that bundled examples
-follow the grammar; semantic validity is a separate concern.
+follow the grammar; semantic validity is a separate concern. For runtime
+ownership work, configure a sanitizer build with
+`-DAVIUM_SANITIZE=address,undefined` and run the `avium.runtime.*` tests.
 
 ## Commit & Pull Request Guidelines
 

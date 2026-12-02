@@ -115,6 +115,7 @@ TEST_CASE("Runtime ABI declares every required C entry point", "[runtimeabi]")
 
     checkFunction(runtime.textCreate, "avium_text_create", voidType, {pointerType, pointerType, sizeType, unsignedType});
     checkFunction(runtime.textCopy, "avium_text_copy", voidType, {pointerType, pointerType, unsignedType});
+    checkFunction(runtime.textCopyAssign, "avium_text_copy_assign", voidType, {pointerType, pointerType, unsignedType});
     checkFunction(runtime.textDestroy, "avium_text_destroy", voidType, {pointerType});
     checkFunction(runtime.textMoveAssign, "avium_text_move_assign", voidType, {pointerType, pointerType});
     checkFunction(runtime.textConcat, "avium_text_concat", voidType, {pointerType, pointerType, pointerType, unsignedType});

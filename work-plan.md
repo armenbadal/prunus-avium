@@ -71,17 +71,18 @@ _Կազմված է 2026-11-26-ին՝ `src/`, `tests/`, `runtime/`, `specs/`, `bo
 
 Նպատակը՝ codegen-ին տալ վստահելի, թեստավորված runtime պայմանագիր։
 
-- [ ] Ավելացնել `avium_text_copy_assign(avium_text* target, const avium_text* source, unsigned line)`.
+- [x] Ավելացնել `avium_text_copy_assign(avium_text* target, const avium_text* source, unsigned line)`.
       Վարքը՝ եթե `target == source`՝ no-op, հակառակ դեպքում destroy target, ապա copy։
-- [ ] `RuntimeAbi`-ում ավելացնել նոր declaration-ը և ABI թեստը։
-- [ ] Runtime թեստեր ավելացնել առանձին ֆայլերով.
+- [x] `RuntimeAbi`-ում ավելացնել նոր declaration-ը և ABI թեստը։
+- [x] Runtime թեստեր ավելացնել առանձին ֆայլերով.
       `arrays_test.c` (ստեղծում, zero-init, TEXT element-ի overwrite, destroy, սահմանների սխալ),
       `numbers_test.c` (`SQR`, բացասական, `-0`, `NaN`, `inf`),
       `io_test.c` (`Print`, `Input`-ի CRLF/EOF, `NUM`, `STR`),
       `errors_test.c` (առանձին process-ով՝ non-zero exit և stderr)։
-- [ ] Ստուգել և ամրագրել՝ զրոյական/բացասական/կոտորակային չափը, index-ի ամբողջությունը, overflow-ը, `TEXT`-ի դատարկ արժեքը, self-assignment-ը, `avium_text_create`-ի `NULL data`-ն։
-- [ ] Որոշել `avium_print_real`/`avium_print_bool`-ի ճակատագիրը՝ օգտագործել ապագա overload-ի համար, թե հանել public ABI-ից։
-- [ ] Runtime-ը գործարկել ASan/LSan-ով (CMake option, օրինակ `AVIUM_SANITIZE=address,undefined`)։
+- [x] Ստուգել և ամրագրել՝ զրոյական/բացասական/կոտորակային չափը, index-ի ամբողջությունը, overflow-ը, `TEXT`-ի դատարկ արժեքը, self-assignment-ը, `avium_text_create`-ի `NULL data`-ն։
+- [x] Որոշել `avium_print_real`/`avium_print_bool`-ի ճակատագիրը՝ օգտագործել ապագա overload-ի համար, թե հանել public ABI-ից։
+      _Ժամանակավորապես պահվում են որպես ապագա `Print` overload-ի հնարավորություն. ընթացիկ codegen-ը դրանք չի կանչում։_
+- [x] Runtime-ը գործարկել ASan/LSan-ով (CMake option, օրինակ `AVIUM_SANITIZE=address,undefined`)։
 
 ### M2. Codegen-ի հիմքը և scalar արտահայտությունները
 

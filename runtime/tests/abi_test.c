@@ -13,6 +13,8 @@ static void verify_signatures(void)
         avium_text_create;
     void (*const copy)(avium_text*, const avium_text*, unsigned) =
         avium_text_copy;
+    void (*const copy_assign)(avium_text*, const avium_text*, unsigned) =
+        avium_text_copy_assign;
     void (*const destroy)(avium_text*) = avium_text_destroy;
     void (*const move_assign)(avium_text*, avium_text*) =
         avium_text_move_assign;
@@ -29,6 +31,7 @@ static void verify_signatures(void)
 
     (void)create;
     (void)copy;
+    (void)copy_assign;
     (void)destroy;
     (void)move_assign;
     (void)concat;

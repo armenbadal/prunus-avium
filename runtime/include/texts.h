@@ -13,6 +13,8 @@ typedef struct _avium_text {
 void avium_text_create(avium_text* result, const char* data, size_t length,
     unsigned line);
 void avium_text_copy(avium_text* result, const avium_text* value, unsigned line);
+void avium_text_copy_assign(avium_text* target, const avium_text* source,
+    unsigned line);
 void avium_text_destroy(avium_text* value);
 void avium_text_move_assign(avium_text* target, avium_text* source);
 void avium_text_concat(avium_text* result, const avium_text* left,

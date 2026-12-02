@@ -56,6 +56,15 @@ clang-format --dry-run --Werror src/*.cxx src/*.hxx tests/*.cxx tests/*.hxx \
     runtime/src/*.c runtime/src/*.h runtime/include/*.h
 ```
 
+Runtime-ի text/array ownership-ը ստուգելու համար կարելի է առանձին
+sanitizer build սարքել.
+
+```sh
+cmake -S . -B build-asan -DAVIUM_SANITIZE=address,undefined
+cmake --build build-asan --target avium-runtime-tests
+ctest --test-dir build-asan -R avium.runtime --output-on-failure
+```
+
 Հիմնական արտադրանքներն են՝
 
 - `build/prunus` — կոմպիլյատորի driver-ը,
