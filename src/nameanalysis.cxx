@@ -53,15 +53,15 @@ private:
 // Գլոբալ անունների հայտարարում
 void NameDeclarationPass::declareGlobals(const Program& program) const
 {
-    declareBuiltins(); // ներդրված ենթածրագրեր
+    declareBuiltins();           // ներդրված ենթածրագրեր
     declareSubroutines(program); // ծրագրավորողի ենթածրագրեր
-    resolveEntryPoint(program); // մուտքի կետը
+    resolveEntryPoint(program);  // մուտքի կետը
 }
 
 // Հայտարարում է լոկալ փոփոխականները
 void NameDeclarationPass::declareLocals(const Subroutine& subroutine)
 {
-    declareParameters(subroutine); // ենթածրագրի պարամետրերը
+    declareParameters(subroutine);    // ենթածրագրի պարամետրերը
     declareLocals(*subroutine._body); // ղեկավարող կառուցվածքներինը
 }
 
@@ -197,7 +197,6 @@ void NameDeclarationPass::declareForVariable(const For& loop) const
     const auto id = _context.symbols.declareVariable(var);
     _context.model.bind(loop._parameter->id(), id);
 }
-
 
 class NameResolutionPass {
 public:

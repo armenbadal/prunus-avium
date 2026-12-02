@@ -10,7 +10,7 @@ TEST_CASE("SymbolTable declares and resolves variables", "[symbols]")
     symbols.openScope();
     ScalarType realType{ScalarType::Name::Real, 1};
 
-    const auto id = symbols.declareVariable("value", realType);
+    const auto id = symbols.declareVariable(VariableSymbol{"value", realType});
 
     REQUIRE(id != UnknownSymbol);
     CHECK(symbols.lookup("value") == id);
@@ -28,8 +28,8 @@ TEST_CASE("SymbolTable rejects duplicate declarations in one scope", "[symbols]"
     ScalarType realType{ScalarType::Name::Real, 1};
     ScalarType textType{ScalarType::Name::Text, 1};
 
-    CHECK(symbols.declareVariable("value", realType) != UnknownSymbol);
-    CHECK(symbols.declareVariable("value", textType) == UnknownSymbol);
+    CHECK(symbols.declareVariable(VariableSymbol{"value", realType}) != UnknownSymbol);
+    CHECK(symbols.declareVariable(VariableSymbol{"value", textType}) == UnknownSymbol);
     CHECK(symbols.size() == 1);
 }
 
@@ -39,9 +39,9 @@ TEST_CASE("SymbolTable resolves the innermost declaration", "[symbols]")
     symbols.openScope();
     ScalarType realType{ScalarType::Name::Real, 1};
     ScalarType textType{ScalarType::Name::Text, 1};
-    const auto outer = symbols.declareVariable("value", realType);
+    const auto outer = symbols.declareVariable(VariableSymbol{"value", realType});
     symbols.openScope();
-    const auto inner = symbols.declareVariable("value", textType);
+    const auto inner = symbols.declareVariable(VariableSymbol{"value", textType});
 
     CHECK(symbols.lookup("value") == inner);
     REQUIRE(symbols.closeScope());
@@ -56,7 +56,7 @@ TEST_CASE("Subroutine lookup ignores a same-named local variable", "[symbols]")
     ScalarType realType{ScalarType::Name::Real, 1};
     const auto subroutine = symbols.declareSubroutine({"Value", {{}, &realType}});
     symbols.openScope();
-    const auto variable = symbols.declareVariable("Value", realType);
+    const auto variable = symbols.declareVariable(VariableSymbol{"Value", realType});
 
     CHECK(symbols.lookup("Value") == variable);
     CHECK(symbols.lookupSubroutine("Value") == subroutine);

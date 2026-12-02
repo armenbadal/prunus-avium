@@ -144,7 +144,8 @@ std::expected<void, Error> IRCodeGen::emit(Subroutine& subroutine)
     if( auto result = emit(*subroutine._body); !result )
         return std::unexpected(std::move(result.error()));
 
-    if( _builder.GetInsertBlock()->getTerminator() == nullptr )
+    auto* block = _builder.GetInsertBlock();
+    if( block->empty() || !block->back().isTerminator() )
         _builder.CreateRetVoid();
     return {};
 }
