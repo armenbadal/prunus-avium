@@ -70,6 +70,105 @@ TEST_CASE("Parser requires newlines after statements and subroutines", "[parser]
     CHECK(parse("SUB Main\nEND SUB").diagnostics.count() > 0);
 }
 
+TEST_CASE("Parser handles zero and multiple call arguments", "[parser]")
+{
+    const auto result = parse("SUB Main\n"
+                              "CALL NoArgs\n"
+                              "CALL TwoArgs 1, 2\n"
+                              "LET a = Zero()\n"
+                              "LET b = Two(1, 2)\n"
+                              "END SUB\n");
+
+    REQUIRE(result.diagnostics.count() == 0);
+    const auto& body = result.program->_subroutines.front()->_body->_items;
+    REQUIRE(body.size() == 4);
+
+    const auto& noArgs = static_cast<const Call&>(*body[0]);
+    CHECK(noArgs._callee == "NoArgs");
+    CHECK(noArgs._arguments.empty());
+
+    const auto& twoArgs = static_cast<const Call&>(*body[1]);
+    CHECK(twoArgs._callee == "TwoArgs");
+    CHECK(twoArgs._arguments.size() == 2);
+
+    const auto& zeroApply = static_cast<const Apply&>(
+        *static_cast<const Let&>(*body[2])._value);
+    CHECK(zeroApply._callee == "Zero");
+    CHECK(zeroApply._arguments.empty());
+
+    const auto& twoApply = static_cast<const Apply&>(
+        *static_cast<const Let&>(*body[3])._value);
+    CHECK(twoApply._callee == "Two");
+    CHECK(twoApply._arguments.size() == 2);
+}
+
+TEST_CASE("Parser accepts empty programs and empty subroutine bodies", "[parser]")
+{
+    const auto emptyProgram = parse("");
+    CHECK(emptyProgram.diagnostics.count() == 0);
+    CHECK(emptyProgram.program->_subroutines.empty());
+
+    const auto emptyBody = parse("SUB Main\nEND SUB\n");
+    CHECK(emptyBody.diagnostics.count() == 0);
+    REQUIRE(emptyBody.program->_subroutines.size() == 1);
+    CHECK(emptyBody.program->_subroutines.front()->_body->_items.empty());
+}
+
+TEST_CASE("Parser builds an ELSEIF chain with an ELSE branch", "[parser]")
+{
+    const auto result = parse("SUB Main\n"
+                              "IF TRUE THEN\n"
+                              "LET x = 1\n"
+                              "ELSEIF FALSE THEN\n"
+                              "LET x = 2\n"
+                              "ELSE\n"
+                              "LET x = 3\n"
+                              "END IF\n"
+                              "END SUB\n");
+
+    REQUIRE(result.diagnostics.count() == 0);
+    const auto& statement = static_cast<const If&>(
+        *result.program->_subroutines.front()->_body->_items.front());
+    CHECK(statement._branches.size() == 2);
+    REQUIRE(statement._alternative);
+    CHECK(statement._branches[0]->_body->_items.size() == 1);
+    CHECK(statement._branches[1]->_body->_items.size() == 1);
+    CHECK(statement._alternative->_items.size() == 1);
+}
+
+TEST_CASE("Parser rejects an open array declaration", "[parser]")
+{
+    const auto result = parse("SUB Main\n"
+                              "DIM values[] AS REAL\n"
+                              "END SUB\n");
+
+    CHECK(result.diagnostics.count() > 0);
+}
+
+TEST_CASE("Parser accepts only a numeric literal after FOR STEP", "[parser]")
+{
+    const auto positive = parse("SUB Main\n"
+                                "FOR index = 1 TO 3 STEP +2\n"
+                                "END FOR\n"
+                                "END SUB\n");
+    REQUIRE(positive.diagnostics.count() == 0);
+    const auto& loop = static_cast<const For&>(
+        *positive.program->_subroutines.front()->_body->_items.front());
+    CHECK(loop._step->_value == 2.0);
+
+    const auto expression = parse("SUB Main\n"
+                                  "FOR index = 1 TO 3 STEP 1 + 2\n"
+                                  "END FOR\n"
+                                  "END SUB\n");
+    CHECK(expression.diagnostics.count() > 0);
+}
+
+TEST_CASE("Parser rejects chained equality and comparison operators", "[parser]")
+{
+    CHECK(parse("SUB Main\nLET x = 1 = 2 = 3\nEND SUB\n").diagnostics.count() > 0);
+    CHECK(parse("SUB Main\nLET x = 1 < 2 < 3\nEND SUB\n").diagnostics.count() > 0);
+}
+
 TEST_CASE("Parser preserves expression precedence", "[parser]")
 {
     auto result = parse("SUB Main\n"

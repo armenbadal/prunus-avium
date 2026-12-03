@@ -56,6 +56,50 @@ TEST_CASE("AST-ի պարզ արտահայտությունները պահում �
     CHECK(variable->_name == "fruit_count");
 }
 
+TEST_CASE("AST node identifiers are unique", "[ast]")
+{
+    const auto first = node<Number>(1.0, 1);
+    const auto second = node<Number>(2.0, 1);
+    const auto third = node<Variable>("value", 1);
+
+    CHECK(first->id() != second->id());
+    CHECK(first->id() != third->id());
+    CHECK(second->id() != third->id());
+}
+
+TEST_CASE("Type equality ignores array size but keeps array shape", "[ast]")
+{
+    const auto real = node<ScalarType>(ScalarType::Name::Real, 1);
+    const auto realAgain = node<ScalarType>(ScalarType::Name::Real, 2);
+    const auto text = node<ScalarType>(ScalarType::Name::Text, 3);
+    const auto firstArray = node<ArrayType>(
+        node<ScalarType>(ScalarType::Name::Real, 4), node<Number>(2.0, 4), 4);
+    const auto secondArray = node<ArrayType>(
+        node<ScalarType>(ScalarType::Name::Real, 5), node<Number>(3.0, 5), 5);
+    const auto openArray = node<ArrayType>(
+        node<ScalarType>(ScalarType::Name::Real, 6), nullptr, 6);
+    const auto textArray = node<ArrayType>(
+        node<ScalarType>(ScalarType::Name::Text, 7), node<Number>(2.0, 7), 7);
+
+    CHECK(*real == *realAgain);
+    CHECK_FALSE(*real == *text);
+    CHECK(*firstArray == *secondArray);
+    CHECK(*firstArray == *openArray);
+    CHECK_FALSE(*firstArray == *textArray);
+    CHECK_FALSE(*firstArray == *real);
+}
+
+TEST_CASE("Empty sequences and programs are valid AST nodes", "[ast]")
+{
+    const auto sequence = emptySequence(8);
+    const auto program = node<Program>(NodeList<Subroutine>{}, 8);
+
+    CHECK(sequence->kind == NodeKind::Sequence);
+    CHECK(sequence->_items.empty());
+    CHECK(program->kind == NodeKind::Program);
+    CHECK(program->_subroutines.empty());
+}
+
 TEST_CASE("AST-ը ներկայացնում է պարզ և զանգվածային տիպերը", "[ast]")
 {
     const auto scalar = node<ScalarType>(ScalarType::Name::Text, 6);

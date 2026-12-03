@@ -81,7 +81,7 @@ driver-ը։ Այս կարգը նաև խորհուրդ է տալիս, թե որ �
 |---|---|---|---|---|---|
 | 01 | AST | [`01-ast-spec.md`](01-ast-spec.md) | `src/ast.hxx` | `tests/ast_test.cxx` | Ամբողջական |
 | 02 | Lexeme և Scanner | [`02-scanner-spec.md`](02-scanner-spec.md) | `src/lexeme.*`, `src/scanner.*` | `tests/lexeme_test.cxx`, `tests/scanner_test.cxx` | Ամբողջական |
-| 03 | Diagnostics և formatters | [`03-diagnostics-spec.md`](03-diagnostics-spec.md) | `src/diagnostics.*`, `src/formatters.hxx` | `tests/formatters_test.cxx`, անուղղակի՝ parser/semantic թեստեր | Ամբողջական (թեստի բացով) |
+| 03 | Diagnostics և formatters | [`03-diagnostics-spec.md`](03-diagnostics-spec.md) | `src/diagnostics.*`, `src/formatters.hxx` | `tests/diagnostics_test.cxx`, `tests/formatters_test.cxx`, անուղղակի՝ parser/semantic թեստեր | Ամբողջական |
 | 04 | Parser | [`04-parser-spec.md`](04-parser-spec.md) | `src/parser.*` | `tests/parser_test.cxx` | Ամբողջական |
 | 05 | SymbolTable | [`05-symbols-spec.md`](05-symbols-spec.md) | `src/symbols.*` | `tests/symbols_test.cxx` | Ամբողջական |
 | 06 | Semantic analysis | [`06-semantic-spec.md`](06-semantic-spec.md) | `src/semantic.*`, `src/semanticpasses.hxx`, `src/nameanalysis.cxx`, `src/typechecking.cxx` | `tests/semantic_test.cxx` | Ամբողջական |

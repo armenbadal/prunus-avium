@@ -9,6 +9,7 @@
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
 #include <llvm/MC/TargetRegistry.h>
+#include <llvm/IR/Verifier.h>
 #include <llvm/Support/TargetSelect.h>
 #include <llvm/Target/TargetMachine.h>
 #include <llvm/Target/TargetOptions.h>
@@ -138,6 +139,15 @@ TEST_CASE("Runtime ABI declares every required C entry point", "[runtimeabi]")
     checkFunction(runtime.input, "avium_input", voidType, {pointerType, uint32Type});
 
     CHECK(runtime.strBool->hasParamAttribute(1, llvm::Attribute::ZExt));
+}
+
+TEST_CASE("Runtime ABI declarations pass the LLVM verifier", "[runtimeabi]")
+{
+    llvm::LLVMContext context;
+    auto module = hostModule(context);
+    RuntimeAbi runtime{*module};
+
+    CHECK_FALSE(llvm::verifyModule(*module));
 }
 
 TEST_CASE("Runtime ABI construction is idempotent for one module", "[runtimeabi]")

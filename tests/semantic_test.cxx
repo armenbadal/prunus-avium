@@ -4,6 +4,7 @@
 #include "test_ast.hxx"
 
 #include <optional>
+#include <string>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -242,6 +243,21 @@ TEST_CASE("Semantic analyzer rejects an undefined variable", "[semantic]")
 
     CHECK_FALSE(result.valid);
     CHECK(result.errors.size() == 1);
+}
+
+TEST_CASE("A missing variable does not cascade into type errors", "[semantic]")
+{
+    auto value = node<Binary>(Operation::Add, node<Variable>("missing", 2),
+        node<Number>(1.0, 2), 2);
+    auto assignment = node<Let>(node<Variable>("result", 2), nullptr,
+        std::move(value), 2);
+    const auto result = analyze({subroutineWithBody("Main",
+        {test::scalarDeclaration("result", ScalarType::Name::Real, 2),
+            std::move(assignment)})});
+
+    CHECK_FALSE(result.valid);
+    REQUIRE(result.errors.size() == 1);
+    CHECK(std::get<1>(result.errors.front()).find("missing") != std::string::npos);
 }
 
 TEST_CASE("Semantic analyzer rejects duplicate names across nested blocks", "[semantic]")

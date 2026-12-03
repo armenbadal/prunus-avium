@@ -179,10 +179,10 @@ public:
 | Արտահայտություններ և հրամաններ | `binary`, `unary`, `dim`, `let`, `if`, `while`, `for` | `astlisp_test.cxx` |
 | Կանչեր և ինդեքս | `avium-call`, `avium-apply`, `[]` | `astlisp_test.cxx` |
 | `RETURN` | `avium-return` | `astlisp_test.cxx` |
-| Բոլոր հանգույցները | ամբողջական ծածկույթ | պետք է ավելացվի |
-| Բուլյան/թիվ | `T`/`NIL`, կարճ round-trip թիվ | պետք է ավելացվի |
-| Կրկնվող կանչ | նույն արտածումը | պետք է ավելացվի |
-| `emit` | ուղիղ մեկ `\n` | պետք է ավելացվի |
+| Բոլոր հանգույցները | ամբողջական ծածկույթ | `astlisp_test.cxx` |
+| Բուլյան/թիվ | `T`/`NIL`, կարճ round-trip թիվ | `astlisp_test.cxx` |
+| Կրկնվող կանչ | նույն արտածումը | `astlisp_test.cxx` |
+| `emit` | ուղիղ մեկ `\n` | `astlisp_test.cxx` |
 
 ### 7.3. Ընդունման ստուգում
 

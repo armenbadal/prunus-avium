@@ -4,7 +4,8 @@
 **Իրականացման կարգ՝** 03
 **Սկզբնաղբյուր՝** `src/diagnostics.hxx`, `src/diagnostics.cxx`,
 `src/formatters.hxx`
-**Թեստեր՝** `tests/formatters_test.cxx`, անուղղակի՝ `tests/parser_test.cxx`,
+**Թեստեր՝** `tests/diagnostics_test.cxx`, `tests/formatters_test.cxx`,
+անուղղակի՝ `tests/parser_test.cxx`,
 `tests/semantic_test.cxx`
 **Նորմատիվ հիմք՝** [`README.md`](README.md) «Ախտորոշումների ընդհանուր
 քաղաքականությունը»
@@ -195,12 +196,12 @@ source.bas:12: Սպասվում է 'END IF', բայց հանդիպել է 'EOF'�
 
 | Դեպք | Ինչ է ստուգվում | Թեստ |
 |---|---|---|
-| Առաջին գրանցում | `count == 1`, գրառումը կա | պետք է ավելացվի `diagnostics_test.cxx` |
-| Կրկնություն առանց `advance` | ճնշում, `count` անփոփոխ | պետք է ավելացվի |
-| `advance`-ից հետո | նոր գրառում | պետք է ավելացվի |
-| `MaxErrors` | 8 պահված, ավելին՝ count-ում | պետք է ավելացվի |
-| Հերթականություն | գրանցման կարգ | պետք է ավելացվի |
-| `operator<<` | `line: message` | պետք է ավելացվի |
+| Առաջին գրանցում | `count == 1`, գրառումը կա | `diagnostics_test.cxx` |
+| Կրկնություն առանց `advance` | ճնշում, `count` անփոփոխ | `diagnostics_test.cxx` |
+| `advance`-ից հետո | նոր գրառում | `diagnostics_test.cxx` |
+| `MaxErrors` | 8 պահված, ավելին՝ count-ում | `diagnostics_test.cxx` |
+| Հերթականություն | գրանցման կարգ | `diagnostics_test.cxx` |
+| `operator<<` | `line: message` | `diagnostics_test.cxx` |
 | Token/Lexeme/Type/Operation | կանոնական ձև | `formatters_test.cxx` |
 | Parser/Semantic ինտեգրացիա | ճիշտ տող, առանց կրկնության | `parser_test.cxx`, `semantic_test.cxx` |
 
@@ -210,10 +211,6 @@ source.bas:12: Սպասվում է 'END IF', բայց հանդիպել է 'EOF'�
 ctest --test-dir build -R prunus.tests --output-on-failure
 ```
 
-Ներկա վիճակում `Diagnostics`-ի ուղղակի unit թեստ չկա. այն համարվում է
-բաց թողնված ծածկույթ, ոչ թե «ավարտված»։ Ավելացնել `tests/diagnostics_test.cxx`
-և գրանցել `tests/CMakeLists.txt`-ում։
-
 ## 10. Ընթացիկ վիճակը և բացերը
 
 Իրականացված է.
@@ -222,15 +219,15 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 - `MaxErrors = 8` սահմանը և ընդհանուր հաշվիչը,
 - `Error`-ի արտածումը,
 - `formatters.hxx`-ի բոլոր ընթացիկ հատուկացումները,
-- parser-ի և semantic-ի ինտեգրացիան։
+- parser-ի և semantic-ի ինտեգրացիան,
+- `tests/diagnostics_test.cxx`-ի ուղղակի unit թեստերը։
 
 Բացեր.
 
-1. `tests/diagnostics_test.cxx` չկա. վարքը ստուգվում է միայն անուղղակի։
-2. Warning-ների մակարդակ չկա. եթե ապագայում ավելանան, API-ն պետք է
+1. Warning-ների մակարդակ չկա. եթե ապագայում ավելանան, API-ն պետք է
    ընդլայնվի՝ չկոտրելով `Error`-ի ներկա ձևաչափը։
-3. Սյունակի համար և աղբյուրի հատված չկան. ախտորոշումը միայն տողային է։
-4. Հաղորդագրությունների տեքստը ցրված է Parser/Semantic/Codegen-ում. ընդհանուր
+2. Սյունակի համար և աղբյուրի հատված չկան. ախտորոշումը միայն տողային է։
+3. Հաղորդագրությունների տեքստը ցրված է Parser/Semantic/Codegen-ում. ընդհանուր
    բառապաշարի կենտրոնացում չկա։ Սա կարելի է համարել ապագա բարելավում, ոչ
    պարտադիր պահանջ։
 

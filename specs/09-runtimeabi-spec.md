@@ -232,10 +232,10 @@ module» թեստով։
 | Բոլոր entry point-ները | անուն և ստորագրություն | `runtimeabi_test.cxx` |
 | `size_t` լայնություն | DataLayout-ի հետ համապատասխանություն | `runtimeabi_test.cxx` |
 | `bool` storage | `i8` `owned` | `runtimeabi_test.cxx` |
-| `strBool` ZExt | attribute | պետք է ավելացվի |
+| `strBool` ZExt | attribute | `runtimeabi_test.cxx` |
 | Կրկնակի RuntimeAbi | նույն ֆունկցիաները, անփոփոխ քանակ | `runtimeabi_test.cxx` |
 | C ABI probe | C-ից դաշտերի offset-ներ | `runtime_abi_probe.c` |
-| Verify | module-ը վավեր է | պետք է ավելացվի |
+| Verify | module-ը վավեր է | `runtimeabi_test.cxx` |
 
 ### 8.3. Ընդունման ստուգում
 

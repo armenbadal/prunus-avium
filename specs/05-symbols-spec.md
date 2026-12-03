@@ -233,10 +233,10 @@ public:
 | Ստվերում | ներքինը գտնվում է առաջինը | `symbols_test.cxx` |
 | Ենթածրագիր/փոփոխական | `lookupSubroutine`-ը բաց է թողնում փոփոխականը | `symbols_test.cxx` |
 | Պրոցեդուրա | `returnType == nullptr` | `symbols_test.cxx` |
-| Գլոբալ փակում | `closeScope() == false` | պետք է ավելացվի |
-| Անվավեր ID | `std::out_of_range` | պետք է ավելացվի |
-| Սխալ տեսակ | `nullptr` | պետք է ավելացվի |
-| Move | ID-ները պահպանվում են | պետք է ավելացվի |
+| Գլոբալ փակում | `closeScope() == false` | `symbols_test.cxx` |
+| Անվավեր ID | `std::out_of_range` | `symbols_test.cxx` |
+| Սխալ տեսակ | `nullptr` | `symbols_test.cxx` |
+| Move | ID-ները պահպանվում են | `symbols_test.cxx` |
 | Builtin դրոշ | ներդրված ենթածրագիր | անուղղակի՝ semantic |
 
 ### 8.3. Ընդունման ստուգում

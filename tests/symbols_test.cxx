@@ -2,6 +2,9 @@
 
 #include "symbols.hxx"
 
+#include <stdexcept>
+#include <utility>
+
 using namespace avium;
 
 TEST_CASE("SymbolTable declares and resolves variables", "[symbols]")
@@ -73,4 +76,42 @@ TEST_CASE("Procedure symbols have no value type", "[symbols]")
     REQUIRE(id != UnknownSymbol);
     REQUIRE(symbols.subroutine(id) != nullptr);
     CHECK(symbols.subroutine(id)->signature.returnType == nullptr);
+}
+
+TEST_CASE("SymbolTable cannot close the global scope", "[symbols]")
+{
+    SymbolTable symbols;
+
+    CHECK_FALSE(symbols.closeScope());
+    CHECK_FALSE(symbols.closeScope());
+}
+
+TEST_CASE("SymbolTable rejects invalid ids and wrong-kind lookups", "[symbols]")
+{
+    SymbolTable symbols;
+    ScalarType realType{ScalarType::Name::Real, 1};
+    symbols.openScope();
+    const auto variable = symbols.declareVariable(VariableSymbol{"value", realType});
+    const auto subroutine = symbols.declareSubroutine({"Work", {{}, &realType}});
+
+    CHECK_THROWS_AS(symbols.symbol(UnknownSymbol), std::out_of_range);
+    CHECK_THROWS_AS(symbols.symbol(999), std::out_of_range);
+    CHECK(symbols.variable(subroutine) == nullptr);
+    CHECK(symbols.subroutine(variable) == nullptr);
+}
+
+TEST_CASE("Moving a SymbolTable preserves symbol ids", "[symbols]")
+{
+    SymbolTable symbols;
+    ScalarType realType{ScalarType::Name::Real, 1};
+    symbols.openScope();
+    const auto variable = symbols.declareVariable(VariableSymbol{"value", realType});
+    const auto subroutine = symbols.declareSubroutine({"Work", {{}, &realType}});
+
+    SymbolTable moved{std::move(symbols)};
+
+    CHECK(moved.lookup("value") == variable);
+    CHECK(moved.lookupSubroutine("Work") == subroutine);
+    CHECK(moved.variable(variable) != nullptr);
+    CHECK(moved.subroutine(subroutine) != nullptr);
 }
