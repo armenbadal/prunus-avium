@@ -173,6 +173,7 @@ std::expected<void, Error> IRCodeGen::emit(Subroutine& subroutine)
     if( auto result = storeParameters(subroutine); !result )
         return fail(std::move(result.error()));
 
+    // Entry-ի default-ը ապահովում է, որ slot-ը միշտ ունի արժեք․ DIM-ը յուրաքանչյուր կատարման ժամանակ կրկին reset է անում։
     for( const auto symbol : _frame->storageOrder ) {
         auto& storage = _frame->storage.at(symbol);
         if( storage.kind != VariableStorage::Parameter )
@@ -454,7 +455,10 @@ llvm::AllocaInst* IRCodeGen::allocaInEntry(llvm::Type* type, std::string_view na
     const auto point = _builder.GetInsertPoint();
     _builder.SetInsertPoint(_frame->entry, _frame->entry->getFirstInsertionPt());
     auto* alloca = _builder.CreateAlloca(type, nullptr, name);
-    _builder.SetInsertPoint(block, point);
+    if( block == nullptr )
+        _builder.ClearInsertionPoint();
+    else
+        _builder.SetInsertPoint(block, point);
     return alloca;
 }
 
