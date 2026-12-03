@@ -62,6 +62,29 @@ private:
         const Type* type{};
         RValueKind kind{RValueKind::Scalar};
         bool owned{};
+
+        // Scalar արժեքը միշտ borrowed է. TEXT-ի owned դրոշը միայն temporary-ի համար է։
+        static RValue scalar(llvm::Value* value, const Type* type)
+        {
+            return RValue{value, type, RValueKind::Scalar, false};
+        }
+
+        static RValue text(llvm::Value* value, const Type* type, bool owned)
+        {
+            return RValue{value, type, RValueKind::Text, owned};
+        }
+
+        // Զանգվածի descriptor-ը borrowed է. ownership-ը կառավարվում է DIM/cleanup-ով։
+        static RValue array(llvm::Value* value, const Type* type)
+        {
+            return RValue{value, type, RValueKind::Array, false};
+        }
+
+        bool isScalar() const { return kind == RValueKind::Scalar; }
+
+        bool isText() const { return kind == RValueKind::Text; }
+
+        bool isArray() const { return kind == RValueKind::Array; }
     };
 
     // Մեկ ենթածրագրի block-երը, storage-ը և return վիճակը։
@@ -113,7 +136,8 @@ private:
 
     llvm::AllocaInst* allocaInEntry(llvm::Type* type, std::string_view name);
     Storage* storage(SymbolId symbol);
-    void storeDefault(const Storage& storage);
+    std::expected<RValue, Error> defaultValue(const Type& type);
+    std::expected<void, Error> storeDefault(const Storage& storage);
     bool currentBlockTerminated() const;
 
     llvm::FunctionType* createFunctionType(const SubroutineSignature& ss) const;

@@ -126,9 +126,58 @@ TEST_CASE("IR code generator initializes scalar DIM storage", "[ircodegen][codeg
     CHECK(bodyStores[0]->getPointerOperand() == entryStores[0]->getPointerOperand());
 }
 
+TEST_CASE("IR code generator initializes scalar BOOL DIM storage", "[ircodegen][codegen-scalar]")
+{
+    auto declaration = test::scalarDeclaration("flag", ScalarType::Name::Bool, 3);
+    auto main = node<Subroutine>("Main", NodeList<Parameter>{}, nullptr,
+        node<Sequence>(NodeList<Statement>{std::move(declaration)}, 1), 1);
+    auto compiled = compile(node<Program>(NodeList<Subroutine>{std::move(main)}, 1));
+
+    const auto* function = compiled.module->getFunction(
+        "avium.subroutine." + std::to_string(*compiled.model.entryPoint()));
+    REQUIRE(function != nullptr);
+    REQUIRE(function->size() == 3);
+
+    const auto& entry = function->getEntryBlock();
+    const auto entryStores = storesIn(entry);
+    REQUIRE(entryStores.size() == 1);
+    const auto* entryDefault = llvm::dyn_cast<llvm::ConstantInt>(entryStores[0]->getValueOperand());
+    REQUIRE(entryDefault != nullptr);
+    CHECK(entryDefault->isZero());
+
+    const auto bodyStores = storesIn(*std::next(function->begin()));
+    REQUIRE(bodyStores.size() == 1);
+    const auto* bodyDefault = llvm::dyn_cast<llvm::ConstantInt>(bodyStores[0]->getValueOperand());
+    REQUIRE(bodyDefault != nullptr);
+    CHECK(bodyDefault->isZero());
+    CHECK(bodyStores[0]->getPointerOperand() == entryStores[0]->getPointerOperand());
+}
+
 TEST_CASE("IR code generator rejects non-scalar storage in the scalar phase", "[ircodegen][codegen-scalar]")
 {
     auto declaration = test::scalarDeclaration("value", ScalarType::Name::Text, 3);
+    auto main = node<Subroutine>("Main", NodeList<Parameter>{}, nullptr,
+        node<Sequence>(NodeList<Statement>{std::move(declaration)}, 1), 1);
+    auto program = node<Program>(NodeList<Subroutine>{std::move(main)}, 1);
+    SymbolTable symbols;
+    SemanticModel model;
+    Diagnostics diagnostics;
+    SemanticContext semanticContext{symbols, model, diagnostics};
+    SemanticAnalyzer analyzer{semanticContext};
+    REQUIRE(analyzer.analyze(*program));
+
+    llvm::LLVMContext context;
+    auto result = IRCodeGen{context, *program, symbols, model}.generate();
+
+    REQUIRE_FALSE(result);
+    CHECK(std::get<0>(result.error()) == 3);
+    CHECK(std::get<1>(result.error()).find("scalar storage only") != std::string::npos);
+}
+
+TEST_CASE("IR code generator rejects array storage in the scalar phase", "[ircodegen][codegen-scalar]")
+{
+    auto declaration = test::arrayDeclaration("values", node<Number>(3.0, 3),
+        ScalarType::Name::Real, 3);
     auto main = node<Subroutine>("Main", NodeList<Parameter>{}, nullptr,
         node<Sequence>(NodeList<Statement>{std::move(declaration)}, 1), 1);
     auto program = node<Program>(NodeList<Subroutine>{std::move(main)}, 1);

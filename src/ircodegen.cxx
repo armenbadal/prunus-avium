@@ -177,7 +177,8 @@ std::expected<void, Error> IRCodeGen::emit(Subroutine& subroutine)
     for( const auto symbol : _frame->storageOrder ) {
         auto& storage = _frame->storage.at(symbol);
         if( storage.kind != VariableStorage::Parameter )
-            storeDefault(storage);
+            if( auto result = storeDefault(storage); !result )
+                return fail(std::move(result.error()));
     }
 
     if( _frame->returnType != nullptr ) {
@@ -186,7 +187,8 @@ std::expected<void, Error> IRCodeGen::emit(Subroutine& subroutine)
         returnStorage.slot = _frame->returnSlot;
         returnStorage.type = _frame->returnType;
         returnStorage.kind = VariableStorage::Local;
-        storeDefault(returnStorage);
+        if( auto result = storeDefault(returnStorage); !result )
+            return fail(std::move(result.error()));
     }
 
     _builder.CreateBr(_frame->body);
@@ -248,8 +250,7 @@ std::expected<void, Error> IRCodeGen::emit(Dim& node)
         return std::unexpected(Error{node.line, "IR code generation requires declaration storage"});
     if( storage->type->isArray() || storage->type->base()._name == ScalarType::Name::Text )
         return std::unexpected(Error{node.line, "IR code generation currently supports scalar declarations only"});
-    storeDefault(*storage);
-    return {};
+    return storeDefault(*storage);
 }
 
 std::expected<void, Error> IRCodeGen::emit(Let& node)
@@ -468,19 +469,31 @@ IRCodeGen::Storage* IRCodeGen::storage(SymbolId symbol)
     return entry == _frame->storage.end() ? nullptr : &entry->second;
 }
 
-// Scalar default արժեքները՝ REAL 0, BOOL false։
-void IRCodeGen::storeDefault(const Storage& storage)
+// Scalar default-ները կենտրոնացված են այստեղ. TEXT/Array-ը կմիանան 4/5 փուլերում։
+std::expected<IRCodeGen::RValue, Error> IRCodeGen::defaultValue(const Type& type)
 {
-    switch( storage.type->base()._name ) {
+    if( type.isArray() )
+        return std::unexpected(Error{type.line, "IR code generation does not support array defaults in this phase"});
+
+    switch( type.base()._name ) {
         case ScalarType::Name::Real:
-            _builder.CreateStore(llvm::ConstantFP::get(llvm::Type::getDoubleTy(_context), 0.0), storage.slot);
-            break;
+            return RValue::scalar(llvm::ConstantFP::get(llvm::Type::getDoubleTy(_context), 0.0), &type);
         case ScalarType::Name::Bool:
-            _builder.CreateStore(llvm::ConstantInt::getFalse(_context), storage.slot);
-            break;
+            return RValue::scalar(llvm::ConstantInt::getFalse(_context), &type);
         case ScalarType::Name::Text:
-            break;
+            return std::unexpected(Error{type.line, "IR code generation does not support TEXT defaults in this phase"});
     }
+
+    std::unreachable();
+}
+
+std::expected<void, Error> IRCodeGen::storeDefault(const Storage& storage)
+{
+    auto value = defaultValue(*storage.type);
+    if( !value )
+        return std::unexpected(std::move(value.error()));
+    _builder.CreateStore(value->value, storage.slot);
+    return {};
 }
 
 bool IRCodeGen::currentBlockTerminated() const
