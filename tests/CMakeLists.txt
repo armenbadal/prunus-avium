@@ -40,3 +40,14 @@ target_link_libraries(${PROJECT_NAME}-tests PRIVATE
     ${AVIUM_LLVM_LIBRARIES})
 
 add_test(NAME ${PROJECT_NAME}.tests COMMAND ${PROJECT_NAME}-tests)
+
+find_program(AVIUM_LLI_EXECUTABLE NAMES lli HINTS "${LLVM_TOOLS_BINARY_DIR}")
+if(AVIUM_LLI_EXECUTABLE)
+    add_test(NAME ${PROJECT_NAME}.lli.scalar
+        COMMAND ${CMAKE_COMMAND}
+            -DPRUNUS=$<TARGET_FILE:${PROJECT_NAME}>
+            -DLLI=${AVIUM_LLI_EXECUTABLE}
+            -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/scalar_smoke.bas
+            -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/scalar_smoke.ll
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/lli_smoke.cmake)
+endif()

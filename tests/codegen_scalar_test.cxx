@@ -63,6 +63,15 @@ std::size_t allocasIn(const llvm::BasicBlock& block)
     return allocas;
 }
 
+std::vector<const llvm::LoadInst*> loadsIn(const llvm::BasicBlock& block)
+{
+    std::vector<const llvm::LoadInst*> loads;
+    for( const auto& instruction : block )
+        if( const auto* load = llvm::dyn_cast<llvm::LoadInst>(&instruction) )
+            loads.push_back(load);
+    return loads;
+}
+
 } // namespace
 
 TEST_CASE("IR code generator stores scalar parameters in entry", "[ircodegen][codegen-scalar]")
@@ -194,6 +203,142 @@ TEST_CASE("IR code generator rejects array storage in the scalar phase", "[ircod
     REQUIRE_FALSE(result);
     CHECK(std::get<0>(result.error()) == 3);
     CHECK(std::get<1>(result.error()).find("scalar storage only") != std::string::npos);
+}
+
+TEST_CASE("IR code generator lowers scalar LET with a constant", "[ircodegen][codegen-scalar]")
+{
+    auto declaration = test::scalarDeclaration("x", ScalarType::Name::Real, 3);
+    auto assignment = node<Let>(node<Variable>("x", 4), nullptr,
+        node<Number>(1.5, 4), 4);
+    auto main = node<Subroutine>("Main", NodeList<Parameter>{}, nullptr,
+        node<Sequence>(NodeList<Statement>{std::move(declaration), std::move(assignment)}, 1), 1);
+    auto compiled = compile(node<Program>(NodeList<Subroutine>{std::move(main)}, 1));
+
+    const auto* function = compiled.module->getFunction(
+        "avium.subroutine." + std::to_string(*compiled.model.entryPoint()));
+    REQUIRE(function != nullptr);
+    REQUIRE(function->size() == 3);
+    const auto& entry = function->getEntryBlock();
+    CHECK(allocasIn(entry) == 1);
+
+    const auto stores = storesIn(*std::next(function->begin()));
+    REQUIRE(stores.size() == 2);
+    const auto* value = llvm::dyn_cast<llvm::ConstantFP>(stores.back()->getValueOperand());
+    REQUIRE(value != nullptr);
+    CHECK(value->getValueAPF().convertToDouble() == 1.5);
+    CHECK(stores.back()->getPointerOperand() == stores.front()->getPointerOperand());
+}
+
+TEST_CASE("IR code generator lowers scalar LET with a variable", "[ircodegen][codegen-scalar]")
+{
+    auto first = test::scalarDeclaration("x", ScalarType::Name::Real, 3);
+    auto second = test::scalarDeclaration("y", ScalarType::Name::Real, 3);
+    auto assignment = node<Let>(node<Variable>("y", 4), nullptr,
+        node<Variable>("x", 4), 4);
+    auto main = node<Subroutine>("Main", NodeList<Parameter>{}, nullptr,
+        node<Sequence>(NodeList<Statement>{std::move(first), std::move(second),
+                           std::move(assignment)},
+            1),
+        1);
+    auto compiled = compile(node<Program>(NodeList<Subroutine>{std::move(main)}, 1));
+
+    const auto* function = compiled.module->getFunction(
+        "avium.subroutine." + std::to_string(*compiled.model.entryPoint()));
+    REQUIRE(function != nullptr);
+    const auto& body = *std::next(function->begin());
+    const auto loads = loadsIn(body);
+    const auto stores = storesIn(body);
+    REQUIRE(loads.size() == 1);
+    REQUIRE(stores.size() == 3);
+    CHECK(stores.back()->getValueOperand() == loads.front());
+}
+
+TEST_CASE("IR code generator lowers RETURN with a constant", "[ircodegen][codegen-scalar]")
+{
+    auto returnStatement = node<Return>(node<Number>(42.0, 3), 3);
+    auto helper = node<Subroutine>("Value", NodeList<Parameter>{},
+        node<ScalarType>(ScalarType::Name::Real, 3),
+        node<Sequence>(NodeList<Statement>{std::move(returnStatement)}, 3), 3);
+    const auto helperId = helper->id();
+    auto main = node<Subroutine>("Main", NodeList<Parameter>{}, nullptr,
+        node<Sequence>(NodeList<Statement>{}, 1), 1);
+    auto compiled = compile(
+        node<Program>(NodeList<Subroutine>{std::move(helper), std::move(main)}, 1));
+
+    const auto helperSymbol = compiled.model.symbol(helperId);
+    REQUIRE(helperSymbol.has_value());
+    const auto* function = compiled.module->getFunction(
+        "avium.subroutine." + std::to_string(*helperSymbol));
+    REQUIRE(function != nullptr);
+    REQUIRE(function->size() == 3);
+    const auto& entry = function->getEntryBlock();
+    CHECK(allocasIn(entry) == 1);
+
+    const auto bodyStores = storesIn(*std::next(function->begin()));
+    REQUIRE(bodyStores.size() == 1);
+    const auto* value = llvm::dyn_cast<llvm::ConstantFP>(bodyStores.front()->getValueOperand());
+    REQUIRE(value != nullptr);
+    CHECK(value->getValueAPF().convertToDouble() == 42.0);
+
+    const auto& cleanup = *std::next(std::next(function->begin()));
+    const auto* result = llvm::dyn_cast<llvm::ReturnInst>(cleanup.getTerminator());
+    REQUIRE(result != nullptr);
+    const auto* loaded = llvm::dyn_cast<llvm::LoadInst>(result->getReturnValue());
+    REQUIRE(loaded != nullptr);
+    CHECK(llvm::isa<llvm::AllocaInst>(loaded->getPointerOperand()));
+}
+
+TEST_CASE("IR code generator lowers RETURN with a variable", "[ircodegen][codegen-scalar]")
+{
+    auto returnStatement = node<Return>(node<Variable>("x", 3), 3);
+    auto parameter = test::scalarDeclaration<Parameter>("x", ScalarType::Name::Real, 3);
+    auto helper = node<Subroutine>("Value", NodeList<Parameter>{std::move(parameter)},
+        node<ScalarType>(ScalarType::Name::Real, 3),
+        node<Sequence>(NodeList<Statement>{std::move(returnStatement)}, 3), 3);
+    const auto helperId = helper->id();
+    auto main = node<Subroutine>("Main", NodeList<Parameter>{}, nullptr,
+        node<Sequence>(NodeList<Statement>{}, 1), 1);
+    auto compiled = compile(
+        node<Program>(NodeList<Subroutine>{std::move(helper), std::move(main)}, 1));
+
+    const auto helperSymbol = compiled.model.symbol(helperId);
+    REQUIRE(helperSymbol.has_value());
+    const auto* function = compiled.module->getFunction(
+        "avium.subroutine." + std::to_string(*helperSymbol));
+    REQUIRE(function != nullptr);
+
+    const auto& body = *std::next(function->begin());
+    const auto loads = loadsIn(body);
+    const auto stores = storesIn(body);
+    REQUIRE(loads.size() == 1);
+    REQUIRE(stores.size() == 1);
+    CHECK(stores.front()->getValueOperand() == loads.front());
+}
+
+TEST_CASE("IR code generator skips statements after RETURN", "[ircodegen][codegen-scalar]")
+{
+    auto returnStatement = node<Return>(node<Number>(1.0, 3), 3);
+    auto declaration = test::scalarDeclaration("x", ScalarType::Name::Real, 4);
+    auto assignment = node<Let>(node<Variable>("x", 4), nullptr,
+        node<Number>(2.0, 4), 4);
+    auto helper = node<Subroutine>("Value", NodeList<Parameter>{},
+        node<ScalarType>(ScalarType::Name::Real, 3),
+        node<Sequence>(NodeList<Statement>{std::move(returnStatement),
+                           std::move(declaration), std::move(assignment)},
+            3),
+        3);
+    const auto helperId = helper->id();
+    auto main = node<Subroutine>("Main", NodeList<Parameter>{}, nullptr,
+        node<Sequence>(NodeList<Statement>{}, 1), 1);
+    auto compiled = compile(
+        node<Program>(NodeList<Subroutine>{std::move(helper), std::move(main)}, 1));
+
+    const auto helperSymbol = compiled.model.symbol(helperId);
+    REQUIRE(helperSymbol.has_value());
+    const auto* function = compiled.module->getFunction(
+        "avium.subroutine." + std::to_string(*helperSymbol));
+    REQUIRE(function != nullptr);
+    CHECK(storesIn(*std::next(function->begin())).size() == 1);
 }
 
 TEST_CASE("IR code generator rejects TEXT return type in the scalar phase", "[ircodegen][codegen-scalar]")

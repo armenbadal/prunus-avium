@@ -301,16 +301,16 @@ RValue
 | `Subroutine` | frame, entry/body/cleanup, պարամետրեր, return slot | Մասնակի |
 | `Sequence` | հաջորդական emit; terminator-ից հետո հրաման չավելացնել | Իրականացված |
 | `Dim` | ամեն կատարման պահին scalar/text reset, array destroy+create | Մասնակի (scalar) |
-| `Let` | scalar store; text copy/move-assign; array element accessor | Նախատեսված |
+| `Let` | scalar store; text copy/move-assign; array element accessor | Մասնակի (scalar leaf) |
 | `If`/`IfBranch` | condition/then/next/merge block-եր | Նախատեսված |
 | `While` | condition/body/exit block-եր | Նախատեսված |
 | `For` | begin/end/step մեկ անգամ, counter slot, `<=`/`>=` | Նախատեսված |
 | `Call` | procedure call՝ առանց արդյունքի | Նախատեսված |
-| `Return` | scalar return slot կամ text result, ապա cleanup | Նախատեսված |
-| `Boolean` | `i1` constant | Նախատեսված |
-| `Number` | `double` constant | Նախատեսված |
+| `Return` | scalar return slot կամ text result, ապա cleanup | Մասնակի (scalar leaf) |
+| `Boolean` | `i1` constant | Իրականացված |
+| `Number` | `double` constant | Իրականացված |
 | `Text` | global `[N x i8]` + borrowed `%avium.text` handle | Նախատեսված |
-| `Variable` | scalar load կամ text/array storage pointer | Նախատեսված |
+| `Variable` | scalar load կամ text/array storage pointer | Մասնակի (scalar) |
 | `Unary` | `fneg`, `xor i1 true` կամ no-op | Նախատեսված |
 | `Binary` | թվաբանություն, `fcmp`/`icmp`, text compare, index accessor | Նախատեսված |
 | `Apply` | user function call կամ builtin runtime call | Նախատեսված |
@@ -713,6 +713,7 @@ Codegen-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնի `Error` հետևյալ �
 | Arrays | բոլոր element type-երը, index, `DIM`, `LEN` | պետք է ավելացվի |
 | Negative | unsupported node, missing binding, invalid IR | `ircodegen_test.cxx` + նոր |
 | End-to-end | `.bas → .ll → .o → runtime link → executable` | պետք է ավելացվի |
+| `lli` smoke | scalar `LET`/variable execution | `prunus.lli.scalar` |
 | Sanitizer | text/array ownership բոլոր ուղիներով | պետք է ավելացվի |
 
 Մեծ IR snapshot-ներ **ՉՊԵՏՔ Է** օգտագործվեն. նախընտրելի են
@@ -750,12 +751,14 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 - scalar պարամետրերի և local-ների slot-երը entry-ում,
 - scalar `DIM`-ի default initialization-ը,
 - scalar return slot-ի ստեղծումը,
-- դատարկ `Main`-ի և scalar frame-ի թեստերը։
+- scalar `Number`/`Boolean`/`Variable` արժեքները,
+- scalar `LET`-ը՝ constant/variable RHS-ով,
+- scalar `RETURN`-ը և cleanup-ով վերադարձը,
+- `lli` scalar smoke թեստը։
 
 Դեռ **ՆԱԽԱՏԵՍՎԱԾ** են.
 
-- scalar արտահայտությունները և `LET`-ը,
-- `RETURN`-ի ամբողջական lowering-ը,
+- unary/binary արտահայտությունները, համեմատությունները և short-circuit-ը,
 - `IF`/`WHILE`/`FOR`-ը,
 - user call-երը և `TEXT` result ABI-ն,
 - `TEXT` literal-ները, ownership-ը և builtin-ները,
@@ -767,11 +770,9 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 1. `declareSubroutines`-ը և `emitMainWrapper`-ը ուղղակիորեն
    dereference են անում `SemanticModel`-ի կապերը. դա անվտանգ է միայն
    բաժին 2-ի նախապայմանների դեպքում։
-2. Ներկա `emit(Subroutine&)`-ը ստեղծում է միայն `entry` block և
-   մարմնից հետո ավելացնում `ret void`։ Cleanup/return slot դեռ չկա։
-3. `emit(Sequence&)`-ը դեռ չի բաց թողնում terminator-ից հետո
-   հրամանները. դա պարտադիր է դառնում control-flow-ի հետ։
-4. Codegen-ի սխալի հաղորդագրությունները ներքին տեխնիկական
+2. Scalar փուլում text/array storage-ը, TEXT վերադարձը և ոչ-scalar
+   արտահայտությունները վերադարձնում են բացահայտ `Error`։
+3. Codegen-ի սխալի հաղորդագրությունները ներքին տեխնիկական
    հաղորդագրություններ են և գրվում են անգլերեն։ Դրանք լեզվական
    ախտորոշում չեն. թարգմանությունը կամ օգտագործողին հարմարեցումը
    Driver-ի պատասխանատվությունն է։

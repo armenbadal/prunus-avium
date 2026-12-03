@@ -253,9 +253,28 @@ std::expected<void, Error> IRCodeGen::emit(Dim& node)
     return storeDefault(*storage);
 }
 
+// LET-ը scalar արժեքը գրում է արդեն հատկացված slot-ում։
 std::expected<void, Error> IRCodeGen::emit(Let& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    if( node._index )
+        return std::unexpected(Error{node.line, "IR code generation does not support indexed assignment yet"});
+    const auto symbolId = _model.symbol(node._variable->id());
+    if( !symbolId )
+        return std::unexpected(Error{node.line, "IR code generation requires an assignment target"});
+    auto* storage = this->storage(*symbolId);
+    if( storage == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires assignment storage"});
+    if( storage->type->isArray() || storage->type->base()._name == ScalarType::Name::Text )
+        return std::unexpected(Error{node.line, "IR code generation currently supports scalar assignment only"});
+
+    auto value = emit(*node._value);
+    if( !value )
+        return std::unexpected(std::move(value.error()));
+    if( !value->isScalar() || !(*value->type == *storage->type) )
+        return std::unexpected(Error{node.line, "IR code generation requires a matching scalar value"});
+
+    _builder.CreateStore(value->value, storage->slot);
+    return {};
 }
 
 std::expected<void, Error> IRCodeGen::emit(If& node)
@@ -278,9 +297,21 @@ std::expected<void, Error> IRCodeGen::emit(Call& node)
     return std::unexpected(unsupportedNode(node));
 }
 
+// RETURN-ը գրում է return slot-ում և անցնում cleanup։
 std::expected<void, Error> IRCodeGen::emit(Return& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    if( _frame == nullptr || _frame->returnType == nullptr || _frame->returnSlot == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires a scalar function return slot"});
+
+    auto value = emit(*node._value);
+    if( !value )
+        return std::unexpected(std::move(value.error()));
+    if( !value->isScalar() || !(*value->type == *_frame->returnType) )
+        return std::unexpected(Error{node.line, "IR code generation requires a matching scalar return value"});
+
+    _builder.CreateStore(value->value, _frame->returnSlot);
+    _builder.CreateBr(_frame->cleanup);
+    return {};
 }
 
 std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Expression& expression)
@@ -320,9 +351,20 @@ std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Unary& node)
     return std::unexpected(unsupportedNode(node));
 }
 
+// Փոփոխականը կարդացվում է իր scalar storage-ից։
 std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Variable& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    const auto symbolId = _model.symbol(node.id());
+    if( !symbolId )
+        return std::unexpected(Error{node.line, "IR code generation requires a variable symbol"});
+    auto* storage = this->storage(*symbolId);
+    if( storage == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires variable storage"});
+    if( storage->type->isArray() || storage->type->base()._name == ScalarType::Name::Text )
+        return std::unexpected(Error{node.line, "IR code generation currently supports scalar variables only"});
+
+    auto* value = _builder.CreateLoad(fromCerasusType(storage->type->base()), storage->slot, node._name);
+    return RValue::scalar(value, storage->type);
 }
 
 std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Text& node)
@@ -330,14 +372,21 @@ std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Text& node)
     return std::unexpected(unsupportedNode(node));
 }
 
+// Literal scalar արժեքներ՝ REAL և BOOL։
 std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Number& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    const auto* type = _model.type(node.id());
+    if( type == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires a literal type"});
+    return RValue::scalar(llvm::ConstantFP::get(llvm::Type::getDoubleTy(_context), node._value), type);
 }
 
 std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Boolean& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    const auto* type = _model.type(node.id());
+    if( type == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires a literal type"});
+    return RValue::scalar(llvm::ConstantInt::getBool(_context, node._value), type);
 }
 
 // Հավաքում է ենթածրագրի պարամետրերն ու local storage-ը։
