@@ -3,14 +3,21 @@
 #include "ast.hxx"
 #include "diagnostics.hxx"
 #include "runtimeabi.hxx"
+#include "symbols.hxx"
 
 #include <llvm/IR/IRBuilder.h>
 
 #include <expected>
 #include <memory>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
 
 namespace llvm {
 
+class AllocaInst;
+class BasicBlock;
+class Function;
 class LLVMContext;
 class Module;
 class FunctionType;
@@ -32,6 +39,45 @@ public:
     std::expected<std::unique_ptr<llvm::Module>, Error> generate();
 
 private:
+    // Փոփոխականի slot-ը, տիպը և ownership-ի դերը։
+    struct Storage {
+        llvm::AllocaInst* slot{};
+        const Type* type{};
+        VariableStorage kind{VariableStorage::Local};
+        bool destroy{};
+        bool borrowedArray{};
+    };
+
+    // Արտահայտության արդյունքի տեսակը՝ scalar, TEXT կամ զանգված։
+    enum class RValueKind : std::uint8_t {
+        Scalar,
+        Text,
+        Array,
+    };
+
+    // Արտահայտության արժեքը՝ LLVM value-ով և ownership դրոշով։
+    struct RValue {
+        llvm::Value* value{};
+        const Type* type{};
+        RValueKind kind{RValueKind::Scalar};
+        bool owned{};
+    };
+
+    // Մեկ ենթածրագրի block-երը, storage-ը և return վիճակը։
+    struct FunctionFrame {
+        llvm::Function* function{};
+        SymbolId subroutine{UnknownSymbol};
+        llvm::BasicBlock* entry{};
+        llvm::BasicBlock* body{};
+        llvm::BasicBlock* cleanup{};
+        std::unordered_map<SymbolId, Storage> storage;
+        // Դետերմինիստական initialization/cleanup հերթականության համար։
+        std::vector<SymbolId> storageOrder;
+        llvm::AllocaInst* returnSlot{};
+        llvm::Value* textResult{};
+        const ScalarType* returnType{};
+    };
+
     std::expected<void, Error> configureTarget();
     void declareSubroutines();
     std::expected<void, Error> emitSubroutines();
@@ -48,14 +94,26 @@ private:
     std::expected<void, Error> emit(Call& node);
     std::expected<void, Error> emit(Return& node);
 
-    std::expected<llvm::Value*, Error> emit(Expression& node);
-    std::expected<llvm::Value*, Error> emit(Apply& node);
-    std::expected<llvm::Value*, Error> emit(Binary& node);
-    std::expected<llvm::Value*, Error> emit(Unary& node);
-    std::expected<llvm::Value*, Error> emit(Variable& node);
-    std::expected<llvm::Value*, Error> emit(Text& node);
-    std::expected<llvm::Value*, Error> emit(Number& node);
-    std::expected<llvm::Value*, Error> emit(Boolean& node);
+    std::expected<RValue, Error> emit(Expression& node);
+    std::expected<RValue, Error> emit(Apply& node);
+    std::expected<RValue, Error> emit(Binary& node);
+    std::expected<RValue, Error> emit(Unary& node);
+    std::expected<RValue, Error> emit(Variable& node);
+    std::expected<RValue, Error> emit(Text& node);
+    std::expected<RValue, Error> emit(Number& node);
+    std::expected<RValue, Error> emit(Boolean& node);
+
+    std::expected<void, Error> collectStorage(const Subroutine& subroutine);
+    std::expected<void, Error> collectStorage(const Sequence& sequence);
+    std::expected<void, Error> collectStorage(const Statement& statement);
+    std::expected<void, Error> declareStorage(const Node& node, SymbolId symbol);
+    std::expected<void, Error> storeParameters(const Subroutine& subroutine);
+    std::expected<void, Error> emitCleanup();
+
+    llvm::AllocaInst* allocaInEntry(llvm::Type* type, std::string_view name);
+    Storage* storage(SymbolId symbol);
+    void storeDefault(const Storage& storage);
+    bool currentBlockTerminated() const;
 
     llvm::FunctionType* createFunctionType(const SubroutineSignature& ss) const;
     llvm::Type* fromCerasusType(const ScalarType& t) const;
@@ -66,6 +124,10 @@ private:
     llvm::IRBuilder<> _builder;
     const SymbolTable& _symbols;
     const SemanticModel& _model;
+    // SymbolId → LLVM function քարտեզը՝ forward/recursive կանչերի համար։
+    std::unordered_map<SymbolId, llvm::Function*> _functions;
+    // Ընթացիկ ենթածրագրի frame-ը. emit-ի ընթացքում ժամանակավոր է։
+    std::unique_ptr<FunctionFrame> _frame;
 
     std::unique_ptr<llvm::Module> _module;
     std::unique_ptr<RuntimeAbi> _runtime;

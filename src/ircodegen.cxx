@@ -5,8 +5,10 @@
 #include "symbols.hxx"
 
 #include <llvm/IR/BasicBlock.h>
+#include <llvm/IR/Constants.h>
 #include <llvm/IR/DerivedTypes.h>
 #include <llvm/IR/Function.h>
+#include <llvm/IR/Instructions.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
 #include <llvm/IR/Verifier.h>
@@ -104,8 +106,9 @@ void IRCodeGen::declareSubroutines()
     for( const auto& subroutine : _program._subroutines ) {
         const auto& subroutineSymbol = *_symbols.subroutine(*_model.symbol(subroutine->id()));
         const auto functionType = createFunctionType(subroutineSymbol.signature);
-        llvm::Function::Create(functionType, llvm::Function::InternalLinkage,
+        auto* function = llvm::Function::Create(functionType, llvm::Function::InternalLinkage,
             subroutineName(subroutineSymbol.id), *_module);
+        _functions.emplace(subroutineSymbol.id, function);
     }
 }
 
@@ -119,42 +122,95 @@ std::expected<void, Error> IRCodeGen::emitSubroutines()
 
 std::expected<void, Error> IRCodeGen::emitMainWrapper()
 {
-    auto* entryFunction = _module->getFunction(subroutineName(*_model.entryPoint()));
-    if( entryFunction == nullptr )
+    const auto entryPoint = _model.entryPoint();
+    if( !entryPoint )
+        return std::unexpected(Error{_program.line, "IR code generation requires an entry point"});
+    const auto entry = _functions.find(*entryPoint);
+    if( entry == _functions.end() )
         return std::unexpected(Error{_program.line, "IR code generation did not declare the entry-point function"});
 
     const auto mainType = llvm::FunctionType::get(llvm::Type::getInt32Ty(_context), false);
     auto* main = llvm::Function::Create(mainType, llvm::Function::ExternalLinkage, "main", *_module);
     auto* mainEntry = llvm::BasicBlock::Create(_context, "entry", main);
     _builder.SetInsertPoint(mainEntry);
-    _builder.CreateCall(entryFunction);
+    _builder.CreateCall(entry->second);
     _builder.CreateRet(_builder.getInt32(0));
     return {};
 }
 
+// Ենթածրագիրը ստանում է entry/body/cleanup block-եր և frame։
+// Պարամետրերն ու local-ները պահվում են entry-ում, ապա կատարվում է body-ն։
 std::expected<void, Error> IRCodeGen::emit(Subroutine& subroutine)
 {
-    const auto& subroutineSymbol = *_symbols.subroutine(*_model.symbol(subroutine.id()));
-    auto* function = _module->getFunction(subroutineName(subroutineSymbol.id));
-    if( function == nullptr )
+    const auto symbolId = _model.symbol(subroutine.id());
+    if( !symbolId )
+        return std::unexpected(Error{subroutine.line, "IR code generation requires a subroutine symbol"});
+    const auto function = _functions.find(*symbolId);
+    if( function == _functions.end() )
         return std::unexpected(Error{subroutine.line, "IR code generation requires a declared function"});
 
-    auto* entryBlock = llvm::BasicBlock::Create(_context, "entry", function);
-    _builder.SetInsertPoint(entryBlock);
-    if( auto result = emit(*subroutine._body); !result )
-        return std::unexpected(std::move(result.error()));
+    _frame = std::make_unique<FunctionFrame>();
+    _frame->function = function->second;
+    _frame->subroutine = *symbolId;
+    _frame->returnType = subroutine._returnType.get();
+    if( _frame->returnType != nullptr && _frame->returnType->_name == ScalarType::Name::Text ) {
+        _frame.reset();
+        return std::unexpected(Error{subroutine.line, "IR code generation currently supports scalar return types only"});
+    }
 
-    auto* block = _builder.GetInsertBlock();
-    if( block->empty() || !block->back().isTerminator() )
-        _builder.CreateRetVoid();
+    _frame->entry = llvm::BasicBlock::Create(_context, "entry", _frame->function);
+    _frame->body = llvm::BasicBlock::Create(_context, "body", _frame->function);
+    _frame->cleanup = llvm::BasicBlock::Create(_context, "cleanup", _frame->function);
+
+    const auto fail = [this](Error error) -> std::expected<void, Error> {
+        _frame.reset();
+        return std::unexpected(std::move(error));
+    };
+
+    _builder.SetInsertPoint(_frame->entry);
+    if( auto result = collectStorage(subroutine); !result )
+        return fail(std::move(result.error()));
+    if( auto result = storeParameters(subroutine); !result )
+        return fail(std::move(result.error()));
+
+    for( const auto symbol : _frame->storageOrder ) {
+        auto& storage = _frame->storage.at(symbol);
+        if( storage.kind != VariableStorage::Parameter )
+            storeDefault(storage);
+    }
+
+    if( _frame->returnType != nullptr ) {
+        _frame->returnSlot = allocaInEntry(fromCerasusType(*_frame->returnType), "return.slot");
+        Storage returnStorage;
+        returnStorage.slot = _frame->returnSlot;
+        returnStorage.type = _frame->returnType;
+        returnStorage.kind = VariableStorage::Local;
+        storeDefault(returnStorage);
+    }
+
+    _builder.CreateBr(_frame->body);
+    _builder.SetInsertPoint(_frame->body);
+    if( auto result = emit(*subroutine._body); !result )
+        return fail(std::move(result.error()));
+
+    if( !currentBlockTerminated() )
+        _builder.CreateBr(_frame->cleanup);
+    if( auto result = emitCleanup(); !result )
+        return fail(std::move(result.error()));
+
+    _frame.reset();
     return {};
 }
 
+// Terminator-ից հետո հրամաններ չեն գեներացվում։
 std::expected<void, Error> IRCodeGen::emit(Sequence& sequence)
 {
-    for( const auto& statement : sequence._items )
+    for( const auto& statement : sequence._items ) {
+        if( currentBlockTerminated() )
+            break;
         if( auto result = emit(*statement); !result )
-            return std::unexpected(std::move(result.error()));
+            return result;
+    }
     return {};
 }
 
@@ -180,9 +236,19 @@ std::expected<void, Error> IRCodeGen::emit(Statement& statement)
     }
 }
 
+// Scalar DIM-ը վերականգնում է default արժեքը՝ անկախ entry-ի initialization-ից։
 std::expected<void, Error> IRCodeGen::emit(Dim& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    const auto symbolId = _model.symbol(node.id());
+    if( !symbolId )
+        return std::unexpected(Error{node.line, "IR code generation requires a declaration symbol"});
+    auto* storage = this->storage(*symbolId);
+    if( storage == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires declaration storage"});
+    if( storage->type->isArray() || storage->type->base()._name == ScalarType::Name::Text )
+        return std::unexpected(Error{node.line, "IR code generation currently supports scalar declarations only"});
+    storeDefault(*storage);
+    return {};
 }
 
 std::expected<void, Error> IRCodeGen::emit(Let& node)
@@ -215,7 +281,7 @@ std::expected<void, Error> IRCodeGen::emit(Return& node)
     return std::unexpected(unsupportedNode(node));
 }
 
-std::expected<llvm::Value*, Error> IRCodeGen::emit(Expression& expression)
+std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Expression& expression)
 {
     switch( expression.kind ) {
         case NodeKind::Apply:
@@ -237,39 +303,186 @@ std::expected<llvm::Value*, Error> IRCodeGen::emit(Expression& expression)
     }
 }
 
-std::expected<llvm::Value*, Error> IRCodeGen::emit(Apply& node)
+std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Apply& node)
 {
     return std::unexpected(unsupportedNode(node));
 }
 
-std::expected<llvm::Value*, Error> IRCodeGen::emit(Binary& node)
+std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Binary& node)
 {
     return std::unexpected(unsupportedNode(node));
 }
 
-std::expected<llvm::Value*, Error> IRCodeGen::emit(Unary& node)
+std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Unary& node)
 {
     return std::unexpected(unsupportedNode(node));
 }
 
-std::expected<llvm::Value*, Error> IRCodeGen::emit(Variable& node)
+std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Variable& node)
 {
     return std::unexpected(unsupportedNode(node));
 }
 
-std::expected<llvm::Value*, Error> IRCodeGen::emit(Text& node)
+std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Text& node)
 {
     return std::unexpected(unsupportedNode(node));
 }
 
-std::expected<llvm::Value*, Error> IRCodeGen::emit(Number& node)
+std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Number& node)
 {
     return std::unexpected(unsupportedNode(node));
 }
 
-std::expected<llvm::Value*, Error> IRCodeGen::emit(Boolean& node)
+std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Boolean& node)
 {
     return std::unexpected(unsupportedNode(node));
+}
+
+// Հավաքում է ենթածրագրի պարամետրերն ու local storage-ը։
+// Այս փուլում ստեղծվում են միայն scalar slot-եր։
+std::expected<void, Error> IRCodeGen::collectStorage(const Subroutine& subroutine)
+{
+    for( const auto& parameter : subroutine._parameters ) {
+        const auto symbolId = _model.symbol(parameter->id());
+        if( !symbolId )
+            return std::unexpected(Error{parameter->line, "IR code generation requires a parameter symbol"});
+        if( auto result = declareStorage(*parameter, *symbolId); !result )
+            return result;
+    }
+    return collectStorage(*subroutine._body);
+}
+
+std::expected<void, Error> IRCodeGen::collectStorage(const Sequence& sequence)
+{
+    for( const auto& statement : sequence._items )
+        if( auto result = collectStorage(*statement); !result )
+            return result;
+    return {};
+}
+
+std::expected<void, Error> IRCodeGen::collectStorage(const Statement& statement)
+{
+    switch( statement.kind ) {
+        case NodeKind::Dim: {
+            const auto& dim = static_cast<const Dim&>(statement);
+            const auto symbolId = _model.symbol(dim.id());
+            if( !symbolId )
+                return std::unexpected(Error{dim.line, "IR code generation requires a declaration symbol"});
+            return declareStorage(dim, *symbolId);
+        }
+        case NodeKind::If: {
+            const auto& conditional = static_cast<const If&>(statement);
+            for( const auto& branch : conditional._branches )
+                if( auto result = collectStorage(*branch->_body); !result )
+                    return result;
+            if( conditional._alternative )
+                return collectStorage(*conditional._alternative);
+            return {};
+        }
+        case NodeKind::While:
+            return collectStorage(*static_cast<const While&>(statement)._body);
+        case NodeKind::For: {
+            const auto& loop = static_cast<const For&>(statement);
+            const auto symbolId = _model.symbol(loop._parameter->id());
+            if( !symbolId )
+                return std::unexpected(Error{loop._parameter->line, "IR code generation requires a FOR counter symbol"});
+            if( auto result = declareStorage(*loop._parameter, *symbolId); !result )
+                return result;
+            return collectStorage(*loop._body);
+        }
+        default:
+            return {};
+    }
+}
+
+// Ստեղծում է scalar slot-ը և կապում SymbolId-ին. կրկնվողը բաց է թողնվում։
+std::expected<void, Error> IRCodeGen::declareStorage(const Node& node, SymbolId symbol)
+{
+    if( _frame->storage.contains(symbol) )
+        return {};
+    const auto* variable = _symbols.variable(symbol);
+    if( variable == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires a variable symbol"});
+    if( variable->type->isArray() || variable->type->base()._name == ScalarType::Name::Text )
+        return std::unexpected(Error{node.line, "IR code generation currently supports scalar storage only"});
+
+    auto* slot = allocaInEntry(fromCerasusType(variable->type->base()), variable->name);
+    const auto [entry, inserted] = _frame->storage.emplace(symbol, Storage{slot, variable->type, variable->storage, false, false});
+    (void)entry;
+    if( inserted )
+        _frame->storageOrder.push_back(symbol);
+    return {};
+}
+
+// Scalar պարամետրերը պահվում են entry-ում՝ ըստ ֆունկցիայի արգումենտների։
+std::expected<void, Error> IRCodeGen::storeParameters(const Subroutine& subroutine)
+{
+    auto argument = _frame->function->arg_begin();
+    for( const auto& parameter : subroutine._parameters ) {
+        const auto symbolId = _model.symbol(parameter->id());
+        if( !symbolId )
+            return std::unexpected(Error{parameter->line, "IR code generation requires a parameter symbol"});
+        auto storage = _frame->storage.find(*symbolId);
+        if( storage == _frame->storage.end() )
+            return std::unexpected(Error{parameter->line, "IR code generation requires parameter storage"});
+        if( argument == _frame->function->arg_end() )
+            return std::unexpected(Error{parameter->line, "IR code generation requires a matching parameter"});
+        _builder.CreateStore(&*argument, storage->second.slot);
+        ++argument;
+    }
+    return {};
+}
+
+// Cleanup-ից հետո կատարվում է միակ վերջնական ret-ը։
+std::expected<void, Error> IRCodeGen::emitCleanup()
+{
+    _builder.SetInsertPoint(_frame->cleanup);
+    if( _frame->returnType != nullptr ) {
+        auto* value = _builder.CreateLoad(fromCerasusType(*_frame->returnType), _frame->returnSlot, "return.value");
+        _builder.CreateRet(value);
+    }
+    else {
+        _builder.CreateRetVoid();
+    }
+    return {};
+}
+
+// Բոլոր slot-երը հատկացվում են entry block-ում՝ անկախ ընթացիկ insertion point-ից։
+llvm::AllocaInst* IRCodeGen::allocaInEntry(llvm::Type* type, std::string_view name)
+{
+    auto* block = _builder.GetInsertBlock();
+    const auto point = _builder.GetInsertPoint();
+    _builder.SetInsertPoint(_frame->entry, _frame->entry->getFirstInsertionPt());
+    auto* alloca = _builder.CreateAlloca(type, nullptr, name);
+    _builder.SetInsertPoint(block, point);
+    return alloca;
+}
+
+IRCodeGen::Storage* IRCodeGen::storage(SymbolId symbol)
+{
+    const auto entry = _frame->storage.find(symbol);
+    return entry == _frame->storage.end() ? nullptr : &entry->second;
+}
+
+// Scalar default արժեքները՝ REAL 0, BOOL false։
+void IRCodeGen::storeDefault(const Storage& storage)
+{
+    switch( storage.type->base()._name ) {
+        case ScalarType::Name::Real:
+            _builder.CreateStore(llvm::ConstantFP::get(llvm::Type::getDoubleTy(_context), 0.0), storage.slot);
+            break;
+        case ScalarType::Name::Bool:
+            _builder.CreateStore(llvm::ConstantInt::getFalse(_context), storage.slot);
+            break;
+        case ScalarType::Name::Text:
+            break;
+    }
+}
+
+bool IRCodeGen::currentBlockTerminated() const
+{
+    auto* block = _builder.GetInsertBlock();
+    return block != nullptr && !block->empty() && block->back().isTerminator();
 }
 
 llvm::FunctionType* IRCodeGen::createFunctionType(const SubroutineSignature& ss) const

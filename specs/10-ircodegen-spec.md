@@ -298,9 +298,9 @@ RValue
 | AST | Պահանջվող lowering | Կարգավիճակ |
 |---|---|---|
 | `Program` | հայտարարել ենթածրագրերը, գեներացնել մարմինները, ապա `main` | Մասնակի |
-| `Subroutine` | frame, entry/body/cleanup, պարամետրեր, return slot | Մասնակի (միայն entry) |
-| `Sequence` | հաջորդական emit; terminator-ից հետո հրաման չավելացնել | Մասնակի |
-| `Dim` | ամեն կատարման պահին scalar/text reset, array destroy+create | Նախատեսված |
+| `Subroutine` | frame, entry/body/cleanup, պարամետրեր, return slot | Մասնակի |
+| `Sequence` | հաջորդական emit; terminator-ից հետո հրաման չավելացնել | Իրականացված |
+| `Dim` | ամեն կատարման պահին scalar/text reset, array destroy+create | Մասնակի (scalar) |
 | `Let` | scalar store; text copy/move-assign; array element accessor | Նախատեսված |
 | `If`/`IfBranch` | condition/then/next/merge block-եր | Նախատեսված |
 | `While` | condition/body/exit block-եր | Նախատեսված |
@@ -702,11 +702,11 @@ Codegen-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնի `Error` հետևյալ �
 
 | Մակարդակ | Ինչ է ստուգվում | Թեստ |
 |---|---|---|
-| Unit | function signature, block-եր, runtime call-եր | `ircodegen_test.cxx` |
+| Unit | function signature, block-եր, runtime call-եր | `ircodegen_test.cxx`, `codegen_scalar_test.cxx` |
 | Structural | `verifyModule`, function/block count, PHI, branch | պետք է ընդլայնվի |
 | Scalar | թվաբանություն, համեմատություն, `NOT`, short-circuit | պետք է ավելացվի |
 | Control flow | `IF`/`WHILE`/`FOR`, nested, early return | պետք է ավելացվի |
-| `DIM` semantics | loop-ում scalar reset, `TEXT` reset, array destroy+create, չկատարված `DIM` | պետք է ավելացվի |
+| `DIM` semantics | scalar reset-ը՝ ստուգված, text/array-ը՝ հետագա | `codegen_scalar_test.cxx` |
 | Calls | forward/recursive/mutual, բազմաթիվ արգումենտներ | պետք է ավելացվի |
 | Text | literal, `&`, compare, copy/move, self-assignment | պետք է ավելացվի |
 | Builtins | `Print`, `Input`, `NUM`, `STR`, `LEN` | պետք է ավելացվի |
@@ -738,20 +738,24 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 - module-ի ստեղծումը և target triple/DataLayout-ը,
 - `RuntimeAbi`-ի կառուցումը,
 - ենթածրագրերի նախնական հայտարարումը
-  `avium.subroutine.<id>` անունով,
+  `avium.subroutine.<id>` անունով և `SymbolId → Function` քարտեզը,
 - function type-երի mapping-ը (`REAL`/`BOOL`/`TEXT`/զանգված),
 - `TEXT` result-ի առաջին `ptr` պարամետրը,
 - C `main` wrapper-ը,
 - `verifyModule`-ը,
 - statement/expression dispatch-ը,
 - unsupported հանգույցի `Error` ուղին,
-- դատարկ `Main`-ի և մի քանի ենթածրագրի թեստերը։
+- `FunctionFrame`-ը, `Storage`-ը, `RValue`-ի ներքին տիպը,
+- entry/body/cleanup block-երի ստեղծումը,
+- scalar պարամետրերի և local-ների slot-երը entry-ում,
+- scalar `DIM`-ի default initialization-ը,
+- scalar return slot-ի ստեղծումը,
+- դատարկ `Main`-ի և scalar frame-ի թեստերը։
 
 Դեռ **ՆԱԽԱՏԵՍՎԱԾ** են.
 
-- `FunctionFrame`-ը, storage-ը և `RValue`-ն,
-- entry/body/cleanup block-երի ամբողջական կառուցվածքը,
 - scalar արտահայտությունները և `LET`-ը,
+- `RETURN`-ի ամբողջական lowering-ը,
 - `IF`/`WHILE`/`FOR`-ը,
 - user call-երը և `TEXT` result ABI-ն,
 - `TEXT` literal-ները, ownership-ը և builtin-ները,

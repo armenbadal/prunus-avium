@@ -12,6 +12,9 @@
 #include <llvm/IR/Verifier.h>
 #include <llvm/TargetParser/Host.h>
 
+#include <cstddef>
+#include <string>
+
 using namespace avium;
 using test::NodeList;
 
@@ -64,8 +67,12 @@ TEST_CASE("IR code generator emits an empty Main and a C entry point", "[ircodeg
     REQUIRE(entryPoint.has_value());
     const auto* entryFunction = call->getCalledFunction();
     CHECK(entryFunction->getName() == "avium.subroutine." + std::to_string(*entryPoint));
-    REQUIRE(entryFunction->size() == 1);
-    CHECK(llvm::isa<llvm::ReturnInst>(entryFunction->getEntryBlock().getTerminator()));
+    REQUIRE(entryFunction->size() == 3);
+    CHECK(llvm::isa<llvm::UncondBrInst>(entryFunction->getEntryBlock().getTerminator()));
+    auto cleanup = entryFunction->begin();
+    ++cleanup;
+    ++cleanup;
+    CHECK(llvm::isa<llvm::ReturnInst>(cleanup->getTerminator()));
 }
 
 TEST_CASE("IR code generator declares and emits every subroutine before the C entry point", "[ircodegen]")
@@ -97,15 +104,20 @@ TEST_CASE("IR code generator declares and emits every subroutine before the C en
     const auto* function = module->getFunction(
         "avium.subroutine." + std::to_string(*helperSymbol));
     REQUIRE(function != nullptr);
-    REQUIRE(function->size() == 1);
-    CHECK(llvm::isa<llvm::ReturnInst>(function->getEntryBlock().getTerminator()));
+    REQUIRE(function->size() == 3);
+    auto cleanup = function->begin();
+    ++cleanup;
+    ++cleanup;
+    CHECK(llvm::isa<llvm::ReturnInst>(cleanup->getTerminator()));
 }
 
 TEST_CASE("IR code generator returns an error for an unsupported AST node", "[ircodegen]")
 {
-    auto declaration = node<Dim>("Value", node<ScalarType>(ScalarType::Name::Real, 4), 4);
+    auto branch = node<IfBranch>(node<Boolean>(true, 4),
+        node<Sequence>(NodeList<Statement>{}, 4), 4);
+    auto conditional = node<If>(NodeList<IfBranch>{std::move(branch)}, nullptr, 4);
     auto main = node<Subroutine>("Main", NodeList<Parameter>{}, nullptr,
-        node<Sequence>(NodeList<Statement>{std::move(declaration)}, 1), 1);
+        node<Sequence>(NodeList<Statement>{std::move(conditional)}, 1), 1);
     auto program = node<Program>(NodeList<Subroutine>{std::move(main)}, 1);
     SymbolTable symbols;
     SemanticModel model;
