@@ -9,6 +9,7 @@
 #include <llvm/IR/DerivedTypes.h>
 #include <llvm/IR/Function.h>
 #include <llvm/IR/Instructions.h>
+#include <llvm/IR/Intrinsics.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
 #include <llvm/IR/Verifier.h>
@@ -341,14 +342,178 @@ std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Apply& node)
     return std::unexpected(unsupportedNode(node));
 }
 
+// Թվաբանություն, համեմատություն և կարճ հաշվարկման տրամաբանություն։
 std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Binary& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    if( node._operation == Operation::And || node._operation == Operation::Or )
+        return emitLogical(node);
+
+    const auto* resultType = _model.type(node.id());
+    if( resultType == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires a binary result type"});
+
+    auto left = emit(*node._left);
+    if( !left )
+        return std::unexpected(std::move(left.error()));
+    auto right = emit(*node._right);
+    if( !right )
+        return std::unexpected(std::move(right.error()));
+    if( !left->isScalar() || !right->isScalar() || !(*left->type == *right->type) )
+        return std::unexpected(Error{node.line, "IR code generation requires matching scalar operands"});
+
+    const auto name = node._operation == Operation::Add ? "add"
+        : node._operation == Operation::Sub             ? "sub"
+        : node._operation == Operation::Mul             ? "mul"
+        : node._operation == Operation::Div             ? "div"
+        : node._operation == Operation::Quot            ? "quot"
+        : node._operation == Operation::Mod             ? "mod"
+        : node._operation == Operation::Pow             ? "pow"
+        : node._operation == Operation::Eq              ? "eq"
+        : node._operation == Operation::Ne              ? "ne"
+        : node._operation == Operation::Gt              ? "gt"
+        : node._operation == Operation::Ge              ? "ge"
+        : node._operation == Operation::Lt              ? "lt"
+                                                        : "le";
+
+    switch( node._operation ) {
+        case Operation::Add:
+            return RValue::scalar(_builder.CreateFAdd(left->value, right->value, name), resultType);
+        case Operation::Sub:
+            return RValue::scalar(_builder.CreateFSub(left->value, right->value, name), resultType);
+        case Operation::Mul:
+            return RValue::scalar(_builder.CreateFMul(left->value, right->value, name), resultType);
+        case Operation::Div:
+            return RValue::scalar(_builder.CreateFDiv(left->value, right->value, name), resultType);
+        case Operation::Quot: {
+            auto* quotient = _builder.CreateFDiv(left->value, right->value, "quotient");
+            auto* function = llvm::Intrinsic::getOrInsertDeclaration(_module.get(),
+                llvm::Intrinsic::trunc, {llvm::Type::getDoubleTy(_context)});
+            return RValue::scalar(_builder.CreateCall(function, {quotient}, name), resultType);
+        }
+        case Operation::Mod:
+            return RValue::scalar(_builder.CreateFRem(left->value, right->value, name), resultType);
+        case Operation::Pow: {
+            auto* function = llvm::Intrinsic::getOrInsertDeclaration(_module.get(),
+                llvm::Intrinsic::pow, {llvm::Type::getDoubleTy(_context)});
+            return RValue::scalar(_builder.CreateCall(function, {left->value, right->value}, name), resultType);
+        }
+        case Operation::Eq:
+        case Operation::Ne:
+        case Operation::Gt:
+        case Operation::Ge:
+        case Operation::Lt:
+        case Operation::Le:
+            break;
+        case Operation::Conc:
+        case Operation::Index:
+            return std::unexpected(Error{node.line, "IR code generation does not support this operator yet"});
+        case Operation::And:
+        case Operation::Or:
+            std::unreachable();
+        case Operation::Not:
+        case Operation::None:
+            std::unreachable();
+    }
+
+    const auto& base = left->type->base();
+    if( base._name == ScalarType::Name::Text )
+        return std::unexpected(Error{node.line, "IR code generation does not support TEXT comparison yet"});
+    if( base._name == ScalarType::Name::Bool ) {
+        if( node._operation != Operation::Eq && node._operation != Operation::Ne )
+            return std::unexpected(Error{node.line, "IR code generation supports only BOOL equality"});
+        auto* value = node._operation == Operation::Eq
+            ? _builder.CreateICmpEQ(left->value, right->value, name)
+            : _builder.CreateICmpNE(left->value, right->value, name);
+        return RValue::scalar(value, resultType);
+    }
+
+    auto* value = [&]() -> llvm::Value* {
+        switch( node._operation ) {
+            case Operation::Eq:
+                return _builder.CreateFCmpOEQ(left->value, right->value, name);
+            case Operation::Ne:
+                return _builder.CreateFCmpUNE(left->value, right->value, name);
+            case Operation::Gt:
+                return _builder.CreateFCmpOGT(left->value, right->value, name);
+            case Operation::Ge:
+                return _builder.CreateFCmpOGE(left->value, right->value, name);
+            case Operation::Lt:
+                return _builder.CreateFCmpOLT(left->value, right->value, name);
+            case Operation::Le:
+                return _builder.CreateFCmpOLE(left->value, right->value, name);
+            default:
+                std::unreachable();
+        }
+    }();
+    return RValue::scalar(value, resultType);
 }
 
+// AND/OR-ը՝ branch + PHI, որպեսզի աջ կողմը չհաշվարկվի։
+std::expected<IRCodeGen::RValue, Error> IRCodeGen::emitLogical(Binary& node)
+{
+    const auto* resultType = _model.type(node.id());
+    if( resultType == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires a logical result type"});
+
+    auto left = emit(*node._left);
+    if( !left )
+        return std::unexpected(std::move(left.error()));
+    if( !left->isScalar() || left->type->base()._name != ScalarType::Name::Bool )
+        return std::unexpected(Error{node.line, "IR code generation requires a BOOL logical operand"});
+
+    auto* lhsBlock = _builder.GetInsertBlock();
+    auto* rhsBlock = llvm::BasicBlock::Create(_context, "logic.rhs", _frame->function);
+    auto* mergeBlock = llvm::BasicBlock::Create(_context, "logic.merge", _frame->function);
+    const bool isAnd = node._operation == Operation::And;
+    if( isAnd )
+        _builder.CreateCondBr(left->value, rhsBlock, mergeBlock);
+    else
+        _builder.CreateCondBr(left->value, mergeBlock, rhsBlock);
+
+    _builder.SetInsertPoint(rhsBlock);
+    auto right = emit(*node._right);
+    if( !right )
+        return std::unexpected(std::move(right.error()));
+    if( !right->isScalar() || right->type->base()._name != ScalarType::Name::Bool )
+        return std::unexpected(Error{node.line, "IR code generation requires a BOOL logical operand"});
+    if( !currentBlockTerminated() )
+        _builder.CreateBr(mergeBlock);
+    auto* rhsEnd = _builder.GetInsertBlock();
+
+    _builder.SetInsertPoint(mergeBlock);
+    auto* phi = _builder.CreatePHI(llvm::Type::getInt1Ty(_context), 2, isAnd ? "and" : "or");
+    phi->addIncoming(isAnd ? _builder.getFalse() : _builder.getTrue(), lhsBlock);
+    phi->addIncoming(right->value, rhsEnd);
+    return RValue::scalar(phi, resultType);
+}
+
+// Scalar ունար գործողություններ՝ +, - և NOT։
 std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Unary& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    auto operand = emit(*node._operand);
+    if( !operand )
+        return std::unexpected(std::move(operand.error()));
+    if( !operand->isScalar() )
+        return std::unexpected(Error{node.line, "IR code generation requires a scalar unary operand"});
+
+    const auto* resultType = _model.type(node.id());
+    if( resultType == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires a unary result type"});
+
+    switch( node._operation ) {
+        case Operation::Add:
+            return RValue::scalar(operand->value, resultType);
+        case Operation::Sub:
+            if( operand->type->base()._name != ScalarType::Name::Real )
+                return std::unexpected(Error{node.line, "IR code generation requires a REAL unary operand"});
+            return RValue::scalar(_builder.CreateFNeg(operand->value, "neg"), resultType);
+        case Operation::Not:
+            if( operand->type->base()._name != ScalarType::Name::Bool )
+                return std::unexpected(Error{node.line, "IR code generation requires a BOOL unary operand"});
+            return RValue::scalar(_builder.CreateXor(operand->value, _builder.getTrue(), "not"), resultType);
+        default:
+            std::unreachable();
+    }
 }
 
 // Փոփոխականը կարդացվում է իր scalar storage-ից։

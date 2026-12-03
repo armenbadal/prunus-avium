@@ -301,18 +301,18 @@ RValue
 | `Subroutine` | frame, entry/body/cleanup, պարամետրեր, return slot | Մասնակի |
 | `Sequence` | հաջորդական emit; terminator-ից հետո հրաման չավելացնել | Իրականացված |
 | `Dim` | ամեն կատարման պահին scalar/text reset, array destroy+create | Մասնակի (scalar) |
-| `Let` | scalar store; text copy/move-assign; array element accessor | Մասնակի (scalar leaf) |
+| `Let` | scalar store; text copy/move-assign; array element accessor | Մասնակի (scalar) |
 | `If`/`IfBranch` | condition/then/next/merge block-եր | Նախատեսված |
 | `While` | condition/body/exit block-եր | Նախատեսված |
 | `For` | begin/end/step մեկ անգամ, counter slot, `<=`/`>=` | Նախատեսված |
 | `Call` | procedure call՝ առանց արդյունքի | Նախատեսված |
-| `Return` | scalar return slot կամ text result, ապա cleanup | Մասնակի (scalar leaf) |
+| `Return` | scalar return slot կամ text result, ապա cleanup | Մասնակի (scalar) |
 | `Boolean` | `i1` constant | Իրականացված |
 | `Number` | `double` constant | Իրականացված |
 | `Text` | global `[N x i8]` + borrowed `%avium.text` handle | Նախատեսված |
 | `Variable` | scalar load կամ text/array storage pointer | Մասնակի (scalar) |
-| `Unary` | `fneg`, `xor i1 true` կամ no-op | Նախատեսված |
-| `Binary` | թվաբանություն, `fcmp`/`icmp`, text compare, index accessor | Նախատեսված |
+| `Unary` | `fneg`, `xor i1 true` կամ no-op | Իրականացված (scalar) |
+| `Binary` | թվաբանություն, `fcmp`/`icmp`, text compare, index accessor | Մասնակի (scalar) |
 | `Apply` | user function call կամ builtin runtime call | Նախատեսված |
 | `Index` | `avium_*_array_at`; `TEXT`-ի դեպքում՝ borrowed pointer | Նախատեսված |
 
@@ -704,7 +704,7 @@ Codegen-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնի `Error` հետևյալ �
 |---|---|---|
 | Unit | function signature, block-եր, runtime call-եր | `ircodegen_test.cxx`, `codegen_scalar_test.cxx` |
 | Structural | `verifyModule`, function/block count, PHI, branch | պետք է ընդլայնվի |
-| Scalar | թվաբանություն, համեմատություն, `NOT`, short-circuit | պետք է ավելացվի |
+| Scalar | թվաբանություն, համեմատություն, `NOT`, short-circuit | `codegen_scalar_test.cxx` |
 | Control flow | `IF`/`WHILE`/`FOR`, nested, early return | պետք է ավելացվի |
 | `DIM` semantics | scalar reset-ը՝ ստուգված, text/array-ը՝ հետագա | `codegen_scalar_test.cxx` |
 | Calls | forward/recursive/mutual, բազմաթիվ արգումենտներ | պետք է ավելացվի |
@@ -752,13 +752,13 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 - scalar `DIM`-ի default initialization-ը,
 - scalar return slot-ի ստեղծումը,
 - scalar `Number`/`Boolean`/`Variable` արժեքները,
-- scalar `LET`-ը՝ constant/variable RHS-ով,
-- scalar `RETURN`-ը և cleanup-ով վերադարձը,
+- scalar `LET`-ը՝ scalar արտահայտությունների RHS-ով,
+- scalar `RETURN`-ը՝ scalar արտահայտություններով և cleanup-ով,
+- unary/բինար թվաբանությունը, համեմատությունները և short-circuit-ը,
 - `lli` scalar smoke թեստը։
 
 Դեռ **ՆԱԽԱՏԵՍՎԱԾ** են.
 
-- unary/binary արտահայտությունները, համեմատությունները և short-circuit-ը,
 - `IF`/`WHILE`/`FOR`-ը,
 - user call-երը և `TEXT` result ABI-ն,
 - `TEXT` literal-ները, ownership-ը և builtin-ները,

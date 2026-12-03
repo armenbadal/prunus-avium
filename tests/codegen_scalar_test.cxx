@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "ircodegen.hxx"
+#include "parser.hxx"
 #include "semantic.hxx"
 #include "test_ast.hxx"
 
@@ -12,7 +13,9 @@
 
 #include <cstddef>
 #include <iterator>
+#include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace avium;
@@ -45,6 +48,50 @@ Compiled compile(Program::Ptr program)
     return Compiled{std::move(context), std::move(*generated), std::move(program), std::move(symbols), std::move(model)};
 }
 
+Compiled compileSource(std::string_view source)
+{
+    std::istringstream input{std::string{source}};
+    Scanner scanner{input};
+    Diagnostics diagnostics;
+    Parser parser{scanner, diagnostics};
+    auto program = parser.parse();
+    REQUIRE(diagnostics.count() == 0);
+    return compile(std::move(program));
+}
+
+const llvm::Function* mainFunction(const Compiled& compiled)
+{
+    const auto entryPoint = compiled.model.entryPoint();
+    REQUIRE(entryPoint.has_value());
+    return compiled.module->getFunction("avium.subroutine." + std::to_string(*entryPoint));
+}
+
+Compiled compileArithmetic(std::string_view operation)
+{
+    return compileSource("SUB Main\n"
+                         "DIM a AS REAL\n"
+                         "DIM b AS REAL\n"
+                         "DIM x AS REAL\n"
+                         "LET a = 1\n"
+                         "LET b = 2\n"
+                         "LET x = a " +
+        std::string{operation} + " b\n"
+                                 "END SUB\n");
+}
+
+Compiled compileComparison(std::string_view operation)
+{
+    return compileSource("SUB Main\n"
+                         "DIM a AS REAL\n"
+                         "DIM b AS REAL\n"
+                         "DIM flag AS BOOL\n"
+                         "LET a = 1\n"
+                         "LET b = 2\n"
+                         "LET flag = a " +
+        std::string{operation} + " b\n"
+                                 "END SUB\n");
+}
+
 std::vector<const llvm::StoreInst*> storesIn(const llvm::BasicBlock& block)
 {
     std::vector<const llvm::StoreInst*> stores;
@@ -70,6 +117,14 @@ std::vector<const llvm::LoadInst*> loadsIn(const llvm::BasicBlock& block)
         if( const auto* load = llvm::dyn_cast<llvm::LoadInst>(&instruction) )
             loads.push_back(load);
     return loads;
+}
+
+const llvm::Value* lastStoredValue(const llvm::Function& function)
+{
+    REQUIRE(function.size() == 3);
+    const auto stores = storesIn(*std::next(function.begin()));
+    REQUIRE(!stores.empty());
+    return stores.back()->getValueOperand();
 }
 
 } // namespace
@@ -339,6 +394,183 @@ TEST_CASE("IR code generator skips statements after RETURN", "[ircodegen][codege
         "avium.subroutine." + std::to_string(*helperSymbol));
     REQUIRE(function != nullptr);
     CHECK(storesIn(*std::next(function->begin())).size() == 1);
+}
+
+TEST_CASE("IR code generator lowers arithmetic operators", "[ircodegen][codegen-scalar]")
+{
+    SECTION("add")
+    {
+        auto compiled = compileArithmetic("+");
+        const auto* value = lastStoredValue(*mainFunction(compiled));
+        const auto* operation = llvm::dyn_cast<llvm::BinaryOperator>(value);
+        REQUIRE(operation != nullptr);
+        CHECK(operation->getOpcode() == llvm::Instruction::FAdd);
+    }
+
+    SECTION("subtract")
+    {
+        auto compiled = compileArithmetic("-");
+        const auto* value = lastStoredValue(*mainFunction(compiled));
+        const auto* operation = llvm::dyn_cast<llvm::BinaryOperator>(value);
+        REQUIRE(operation != nullptr);
+        CHECK(operation->getOpcode() == llvm::Instruction::FSub);
+    }
+
+    SECTION("multiply")
+    {
+        auto compiled = compileArithmetic("*");
+        const auto* value = lastStoredValue(*mainFunction(compiled));
+        const auto* operation = llvm::dyn_cast<llvm::BinaryOperator>(value);
+        REQUIRE(operation != nullptr);
+        CHECK(operation->getOpcode() == llvm::Instruction::FMul);
+    }
+
+    SECTION("divide")
+    {
+        auto compiled = compileArithmetic("/");
+        const auto* value = lastStoredValue(*mainFunction(compiled));
+        const auto* operation = llvm::dyn_cast<llvm::BinaryOperator>(value);
+        REQUIRE(operation != nullptr);
+        CHECK(operation->getOpcode() == llvm::Instruction::FDiv);
+    }
+
+    SECTION("quotient")
+    {
+        auto compiled = compileArithmetic("\\");
+        const auto* value = lastStoredValue(*mainFunction(compiled));
+        const auto* call = llvm::dyn_cast<llvm::CallInst>(value);
+        REQUIRE(call != nullptr);
+        REQUIRE(call->getCalledFunction() != nullptr);
+        CHECK(call->getCalledFunction()->getName().contains("trunc"));
+    }
+
+    SECTION("modulo")
+    {
+        auto compiled = compileArithmetic("MOD");
+        const auto* value = lastStoredValue(*mainFunction(compiled));
+        const auto* operation = llvm::dyn_cast<llvm::BinaryOperator>(value);
+        REQUIRE(operation != nullptr);
+        CHECK(operation->getOpcode() == llvm::Instruction::FRem);
+    }
+
+    SECTION("power")
+    {
+        auto compiled = compileArithmetic("^");
+        const auto* value = lastStoredValue(*mainFunction(compiled));
+        const auto* call = llvm::dyn_cast<llvm::CallInst>(value);
+        REQUIRE(call != nullptr);
+        REQUIRE(call->getCalledFunction() != nullptr);
+        CHECK(call->getCalledFunction()->getName().contains("pow"));
+    }
+}
+
+TEST_CASE("IR code generator lowers unary operators", "[ircodegen][codegen-scalar]")
+{
+    SECTION("unary plus")
+    {
+        auto compiled = compileSource(
+            "SUB Main\nDIM a AS REAL\nDIM x AS REAL\nLET a = 1\nLET x = +a\nEND SUB\n");
+        CHECK(llvm::isa<llvm::LoadInst>(lastStoredValue(*mainFunction(compiled))));
+    }
+
+    SECTION("unary minus")
+    {
+        auto compiled = compileSource(
+            "SUB Main\nDIM a AS REAL\nDIM x AS REAL\nLET a = 1\nLET x = -a\nEND SUB\n");
+        const auto* operation = llvm::dyn_cast<llvm::UnaryOperator>(
+            lastStoredValue(*mainFunction(compiled)));
+        REQUIRE(operation != nullptr);
+        CHECK(operation->getOpcode() == llvm::Instruction::FNeg);
+    }
+
+    SECTION("not")
+    {
+        auto compiled = compileSource(
+            "SUB Main\nDIM flag AS BOOL\nLET flag = NOT flag\nEND SUB\n");
+        const auto* operation = llvm::dyn_cast<llvm::BinaryOperator>(
+            lastStoredValue(*mainFunction(compiled)));
+        REQUIRE(operation != nullptr);
+        CHECK(operation->getOpcode() == llvm::Instruction::Xor);
+    }
+}
+
+TEST_CASE("IR code generator lowers comparison operators", "[ircodegen][codegen-scalar]")
+{
+    const auto predicate = [](std::string_view source) {
+        auto compiled = compileComparison(source);
+        const auto* comparison = llvm::dyn_cast<llvm::FCmpInst>(
+            lastStoredValue(*mainFunction(compiled)));
+        REQUIRE(comparison != nullptr);
+        return comparison->getPredicate();
+    };
+
+    CHECK(predicate("=") == llvm::CmpInst::FCMP_OEQ);
+    CHECK(predicate("<>") == llvm::CmpInst::FCMP_UNE);
+    CHECK(predicate("<") == llvm::CmpInst::FCMP_OLT);
+    CHECK(predicate("<=") == llvm::CmpInst::FCMP_OLE);
+    CHECK(predicate(">") == llvm::CmpInst::FCMP_OGT);
+    CHECK(predicate(">=") == llvm::CmpInst::FCMP_OGE);
+
+    auto boolCompiled = compileSource(
+        "SUB Main\nDIM a AS BOOL\nDIM flag AS BOOL\nLET flag = a = TRUE\nEND SUB\n");
+    const auto* boolComparison = llvm::dyn_cast<llvm::ICmpInst>(
+        lastStoredValue(*mainFunction(boolCompiled)));
+    REQUIRE(boolComparison != nullptr);
+    CHECK(boolComparison->getPredicate() == llvm::CmpInst::ICMP_EQ);
+}
+
+TEST_CASE("IR code generator uses branch and PHI for short-circuit logic", "[ircodegen][codegen-scalar]")
+{
+    const auto checkLogical = [](std::string_view source) {
+        auto compiled = compileSource(source);
+        const auto* function = mainFunction(compiled);
+        REQUIRE(function != nullptr);
+        CHECK(function->size() == 5);
+        CHECK(llvm::isa<llvm::CondBrInst>((*std::next(function->begin())).getTerminator()));
+
+        const llvm::PHINode* phi = nullptr;
+        for( const auto& block : *function )
+            for( const auto& instruction : block )
+                if( const auto* candidate = llvm::dyn_cast<llvm::PHINode>(&instruction) )
+                    phi = candidate;
+        REQUIRE(phi != nullptr);
+        CHECK(phi->getNumIncomingValues() == 2);
+    };
+
+    SECTION("and")
+    {
+        checkLogical("SUB Main\nDIM flag AS BOOL\nLET flag = TRUE AND FALSE\nEND SUB\n");
+    }
+
+    SECTION("or")
+    {
+        checkLogical("SUB Main\nDIM flag AS BOOL\nLET flag = TRUE OR FALSE\nEND SUB\n");
+    }
+}
+
+TEST_CASE("IR code generator lowers RETURN with an expression", "[ircodegen][codegen-scalar]")
+{
+    auto returnStatement = node<Return>(node<Binary>(Operation::Add,
+                                            node<Variable>("a", 3), node<Number>(2.0, 3), 3),
+        3);
+    auto parameter = test::scalarDeclaration<Parameter>("a", ScalarType::Name::Real, 3);
+    auto helper = node<Subroutine>("Value", NodeList<Parameter>{std::move(parameter)},
+        node<ScalarType>(ScalarType::Name::Real, 3),
+        node<Sequence>(NodeList<Statement>{std::move(returnStatement)}, 3), 3);
+    const auto helperId = helper->id();
+    auto main = node<Subroutine>("Main", NodeList<Parameter>{}, nullptr,
+        node<Sequence>(NodeList<Statement>{}, 1), 1);
+    auto compiled = compile(
+        node<Program>(NodeList<Subroutine>{std::move(helper), std::move(main)}, 1));
+
+    const auto helperSymbol = compiled.model.symbol(helperId);
+    REQUIRE(helperSymbol.has_value());
+    const auto* function = compiled.module->getFunction(
+        "avium.subroutine." + std::to_string(*helperSymbol));
+    REQUIRE(function != nullptr);
+    const auto stores = storesIn(*std::next(function->begin()));
+    REQUIRE(stores.size() == 1);
+    CHECK(llvm::isa<llvm::BinaryOperator>(stores.front()->getValueOperand()));
 }
 
 TEST_CASE("IR code generator rejects TEXT return type in the scalar phase", "[ircodegen][codegen-scalar]")

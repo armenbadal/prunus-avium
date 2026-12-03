@@ -121,6 +121,7 @@ private:
     std::expected<RValue, Error> emit(Expression& node);
     std::expected<RValue, Error> emit(Apply& node);
     std::expected<RValue, Error> emit(Binary& node);
+    std::expected<RValue, Error> emitLogical(Binary& node);
     std::expected<RValue, Error> emit(Unary& node);
     std::expected<RValue, Error> emit(Variable& node);
     std::expected<RValue, Error> emit(Text& node);
