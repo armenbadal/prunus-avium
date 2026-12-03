@@ -86,6 +86,24 @@ using Error = std::tuple<unsigned int, std::string>;
 6. Target-ի բացակայությունը կամ `TargetMachine`-ի ձախողումը
    **ՊԱՐՏԱՎՈՐ Է** վերադարձվի `Error`-ով, ոչ crash-ով։
 
+### 4.1. Թիրախի և Runtime ABI-ի համապատասխանությունը
+
+1. Աջակցվում է **միայն native target**-ը. cross-compilation-ը ներկա փուլում
+   սահմանված չէ։
+2. `avium-runtime`-ը **ՊԱՐՏԱՎՈՐ Է** կոմպիլացված լինի նույն triple-ով և
+   նույն `DataLayout`-ով, ինչ գեներացված module-ը։ Այլ target-ի runtime-ը
+   link-ի կամ կատարման սխալ է, ոչ codegen-ի լուռ ուղղում։
+3. `%avium.text`-ի layout-ը, `size_t`-ի լայնությունը, `bool`-ի storage-ը
+   և բոլոր runtime ստորագրությունները **ՊԱՐՏԱՎՈՐ Է** համապատասխանեն
+   [`09-runtimeabi-spec.md`](09-runtimeabi-spec.md)-ին։
+4. `uint32_t line` պարամետրերը **ՊԱՐՏԱՎՈՐ Է** քարտեզագրվեն LLVM `i32`-ի,
+   իսկ `int32_t` վերադարձնող `avium_text_compare`-ը՝ `i32`-ի։
+5. `avium_element_type`-ը **ՊԱՐՏԱՎՈՐ Է** փոխանցվի որպես `i32`՝ համաձայն
+   ընթացիկ C ABI-ի։ Եթե target-ը փոխի `int`-ի լայնությունը, ABI թեստը
+   պետք է դա բացահայտի։
+6. Codegen-ը **ՉՊԵՏՔ Է** ենթադրի, որ runtime-ը կոմպիլացված է այլ
+   target-ով, և **ՉՊԵՏՔ Է** փորձի runtime-ի object-ը վերաձևափոխել։
+
 ## 5. Module-ի կառուցվածքը
 
 ### 5.1. User subroutine-ները
@@ -111,6 +129,26 @@ using Error = std::tuple<unsigned int, std::string>;
    `Error`։
 5. `main`-ը **ՉՊԵՏՔ Է** կրկնօրինակի `Main`-ի մարմինը. այն միայն
    wrapper է։
+
+### 5.3. `NodeId`-ի և `SymbolId`-ի սահմանները
+
+1. `NodeId`-ն **ՊԱՐՏԱՎՈՐ Է** օգտագործվի միայն որպես AST հանգույցի ներքին
+   նույնականացուցիչ և `SemanticModel`-ի բանալի։ Այն աղբյուրի տող չէ և
+   չի արտածվում օգտագործողին։
+2. `SymbolId`-ն **ՊԱՐՏԱՎՈՐ Է** օգտագործվի `SymbolTable`-ի և
+   `SemanticModel`-ի սիմվոլների միջև կապի, ինչպես նաև
+   `avium.subroutine.<SymbolId>` անվան համար։ `0`-ն `UnknownSymbol` է։
+3. Codegen-ը **ՉՊԵՏՔ Է** կրկնի անունով որոնում։ Callee-ն, variable-ը,
+   entry point-ը և storage-ը **ՊԱՐՏԱՎՈՐ Է** ընտրվեն
+   `SemanticModel`/`SymbolTable`-ի `SymbolId`-ով։
+4. `NodeId`-ն և `SymbolId`-ն **ՉՊԵՏՔ Է** դիտարկվեն որպես կայուն ABI կամ
+   հրատարակվող նույնականացուցիչ։ Դրանք կարող են տարբերվել compiler-ի
+   տարբերակների, parse-ի կարգի կամ builtin-ների ցանկի փոփոխության դեպքում։
+5. Նույն մուտքի և նույն compiler-ի դեպքում ID-ները **ՊԱՐՏԱՎՈՐ Է** լինեն
+   դետերմինիստական, որպեսզի IR-ը վերարտադրելի լինի։
+6. Մեկ գործընթացում մի քանի module գեներացնելիս `SymbolId`-ները կարող են
+   կրկնվել տարբեր `SymbolTable`-ներում. դա անվտանգ է, որովհետև
+   `avium.subroutine.*` ֆունկցիաները `InternalLinkage` են։
 
 ## 6. Ֆունկցիաների ABI-ն
 
@@ -156,7 +194,7 @@ layout-ը, `size_t`-ը և բոլոր ստորագրությունները սահ
 - `SymbolId subroutine`,
 - `entry`, `body`, `cleanup` basic block-երը,
 - `SymbolId -> Storage` քարտեզ,
-- քանդվող լոկալների և temporary-ների ցանկ,
+- քանդվող local/parameter-ների ցանկ (temporary-ները՝ առանձին release կետերով),
 - scalar return slot,
 - `TEXT` ֆունկցիայի result pointer,
 - ընթացիկ վերադարձի տիպը։
@@ -315,19 +353,64 @@ RValue
 
 ### 9.4. `FOR`
 
-1. `begin`, `end`, `step` արտահայտությունները **ՊԱՐՏԱՎՈՐ Է**
-   հաշվարկվեն ուղիղ մեկ անգամ՝ ցիկլից առաջ։
-2. Հաշվիչը **ՊԱՐՏԱՎՈՐ Է** պահվի storage-ում և ստանա `begin` արժեքը։
-3. Դրական քայլի դեպքում պայմանը `counter <= end` է, բացասականի
-   դեպքում՝ `counter >= end`։
-4. Քայլի նշանը **ՊԱՐՏԱՎՈՐ Է** որոշվի `step`-ի արժեքից (կամ
-   հաստատունից), ոչ ենթադրությամբ։
-5. Body-ից հետո հաշվիչը **ՊԱՐՏԱՎՈՐ Է** ավելացվի `step`-ով։
-6. Եթե body-ն փոխում է հաշվիչը, պայմանը **ՊԱՐՏԱՎՈՐ Է** օգտագործի
-   ընթացիկ արժեքը, ոչ պահված սկզբնականը։
-7. `step == 0`-ն semantic-ը մերժում է միայն հաստատունի դեպքում.
-   codegen-ը պարտավոր չէ լրացուցիչ ստուգել, բայց չպետք է անվերջ
-   ցիկլ ստեղծի միտումնավոր։
+1. `begin`-ը և `end`-ը **ՊԱՐՏԱՎՈՐ Է** հաշվարկվեն ուղիղ մեկ անգամ՝
+   ցիկլից առաջ։ `step`-ը Parser-ի ստեղծած `Number` հաստատունն է, ուստի
+   նրա արժեքն ու նշանը հայտնի են compile-time-ում։
+2. Semantic-ը մերժում է `step == 0`-ն՝ ներառյալ `+0` և `-0`։ Codegen-ը
+   կարող է ենթադրել, որ `step != 0` է, և լրացուցիչ runtime ստուգում չի
+   պահանջվում։
+3. `FOR`-ի block-երը **ՊԱՐՏԱՎՈՐ Է** լինեն՝ `condition`, `body`,
+   `increment` և `exit`։ Մուտքում `begin`-ը **ՊԱՐՏԱՎՈՐ Է** store արվի
+   counter-ի slot-ում, ապա `br` դեպի `condition`։
+4. `condition`-ում **ՊԱՐՏԱՎՈՐ Է** load արվի ընթացիկ counter-ը և
+   համեմատվի `end`-ի հետ՝ դրական `step`-ի դեպքում `<=`, բացասականի
+   դեպքում `>=`։ Քայլի նշանը **ՊԱՐՏԱՎՈՐ Է** որոշվի compile-time-ում,
+   ոչ runtime branch-ով։
+5. `body`-ն **ՊԱՐՏԱՎՈՐ Է** ավարտվի `br` դեպի `increment`, եթե
+   terminator չունի։ `RETURN`-ը body-ից **ՊԱՐՏԱՎՈՐ Է** գնա ուղիղ
+   cleanup՝ շրջանցելով `increment`-ը։
+6. `increment`-ում **ՊԱՐՏԱՎՈՐ Է** load արվի counter-ը, գումարվի `step`-ը
+   և նոր արժեքը store արվի նույն slot-ում, ապա `br` դեպի `condition`։
+7. Եթե body-ն փոխում է counter-ը, `condition`-ը **ՊԱՐՏԱՎՈՐ Է**
+   օգտագործի ընթացիկ արժեքը, ոչ պահված սկզբնականը։
+8. Ցիկլից հետո counter-ը **ՊԱՐՏԱՎՈՐ Է** պահի այն արժեքը, որով
+   `condition`-ը վերջին անգամ `false` է դարձել։ Եթե ցիկլը ոչ մի անգամ
+   չի կատարվել, counter-ը հավասար է `begin`-ի. եթե body-ն փոխել է այն,
+   պահպանվում է body-ի վերջին արժեքը։
+9. `begin`/`end`-ի `NaN`/`inf` արժեքները **ՊԱՐՏԱՎՈՐ Է** հետևեն IEEE
+   համեմատություններին. դրանք հատուկ runtime սխալ չեն առաջացնում։
+
+### 9.5. `RETURN`-ը և cleanup-ը
+
+1. Ամեն ենթածրագիր **ՊԱՐՏԱՎՈՐ Է** ունենա `entry`, `body` և `cleanup`
+   block-եր։ Բոլոր `alloca`-ները՝ `entry`-ում, բոլոր `RETURN`-ները՝
+   `cleanup`-ով։
+2. `RETURN`-ի արտահայտությունը **ՊԱՐՏԱՎՈՐ Է** հաշվարկվի մինչև cleanup
+   branch-ը։
+   - `REAL`/`BOOL` ֆունկցիայում արժեքը գրվում է return slot-ում։
+   - `TEXT` ֆունկցիայում արժեքը copy/move է արվում caller-ի result
+     storage-ում։
+   - Պրոցեդուրայում `RETURN` չկա semantic-ի շնորհիվ։
+3. `TEXT` վերադարձի դեպքում.
+   - borrowed արժեքը **ՊԱՐՏԱՎՈՐ Է** copy արվի result storage-ում, ապա
+     borrowed temporary-ն չի ոչնչացվում,
+   - owned արժեքը **ՊԱՐՏԱՎՈՐ Է** move արվի result storage-ում, և source-ը
+     դառնա դատարկ՝ առանց կրկնակի destroy-ի։
+4. `cleanup` block-ում **ՊԱՐՏԱՎՈՐ Է** ոչնչացվեն owned local-ները,
+   `TEXT` parameter-ների պատճենները և local array-ները՝ ստեղծման
+   հակառակ հերթականությամբ։ Borrowed array parameter-ները և caller-ի
+   `TEXT` result storage-ը **ՉՊԵՏՔ Է** ոչնչացվեն։
+5. `cleanup`-ից հետո **ՊԱՐՏԱՎՈՐ Է** լինի ուղիղ մեկ վերջնական
+   terminator՝ scalar ֆունկցիայի համար `ret` return slot-ից, պրոցեդուրայի
+   և `TEXT` ֆունկցիայի համար՝ `ret void`։
+6. Պրոցեդուրայի մարմնի բնական ավարտը **ՊԱՐՏԱՎՈՐ Է** branch անի
+   `cleanup`։ Ոչ-`Main` ֆունկցիայի բնական ավարտը semantic-ը բացառում է.
+   codegen-ը այդ դեպքը համարում է ներքին սխալ։
+7. `RETURN`-ից հետո գտնվող հրամանները **ՉՊԵՏՔ Է** գեներացվեն։
+   Nested `IF`/`WHILE`/`FOR`-ի merge/exit block-երը `RETURN`-ից հետո
+   դառնում են անհասանելի և պետք է բաց թողնվեն։
+8. `cleanup`-ում **ՉՊԵՏՔ Է** լինի օգտագործողի code կամ նոր `RETURN`
+   branch. այն միայն destructor-ներ և վերջնական `ret` է պարունակում։
 
 ## 10. Արտահայտությունների lowering-ը
 
@@ -427,6 +510,37 @@ RValue
 10. Cleanup-ը **ՉՊԵՏՔ Է** ոչնչացնի borrowed array parameter-ը կամ
     caller-ի text result storage-ը։
 
+### 11.1. `TEXT` temporary-ների ազատման ճշգրիտ կանոնը
+
+1. Ամեն `TEXT` արտահայտություն **ՊԱՐՏԱՎՈՐ Է** ունենա `owned` դրոշ.
+   literal-ը, variable-ը, parameter-ը և array element-ի ընթերցումը
+   borrowed են. `Input`, `STR`, `&` և `TEXT` վերադարձնող user call-ը՝
+   owned։
+2. Temporary-ների slot-երը **ՊԱՐՏԱՎՈՐ Է** հատկացվեն `entry` block-ում՝
+   ամեն սինտաքսական temporary-ի համար մեկ slot, և վերօգտագործվեն
+   loop-ի իտերացիաներում։ Դա թույլ չի տալիս stack-ի աճ loop-ում։
+3. Owned temporary-ն **ՊԱՐՏԱՎՈՐ Է** ոչնչացվի այն պահին, երբ վերջին անգամ
+   սպառվում է.
+   - `LET`-ի աջ կողմում՝ copy-ից կամ move-ից հետո,
+   - `CALL`/`Apply`-ի արգումենտում՝ callee-ի պատճենումից հետո,
+   - `Print`-ում՝ տպելուց հետո,
+   - `&`-ում՝ concat-ից հետո,
+   - `RETURN`-ում՝ copy/move-ից հետո,
+   - `LEN`/`NUM`-ում՝ runtime call-ից հետո։
+4. Borrowed temporary-ն **ՉՊԵՏՔ Է** ոչնչացվի ոչ մի կետում։
+5. Cleanup-ը **ՉՊԵՏՔ Է** զբաղվի temporary-ներով. նրանք պետք է ազատված
+   լինեն իրենց սպառման կետում՝ բոլոր կառավարման ուղիներում։ Cleanup-ը
+   միայն named local/parameter-ների համար է։
+6. Եթե արտահայտությունը չի սպառվում `RETURN`-ից հետո անհասանելի
+   ճյուղի պատճառով, codegen-ը **ՉՊԵՏՔ Է** գեներացնի այդ արտահայտությունը
+   կամ դրա temporary-ն։
+7. `TEXT` արգումենտը callee-ին փոխանցելիս caller-ը **ՊԱՐՏԱՎՈՐ Է**
+   պահպանի temporary-ի կյանքը մինչև call-ի ավարտը, ապա ազատի owned
+   արժեքը։ Callee-ն entry-ում անկախ պատճեն է ստեղծում։
+8. `TEXT` ֆունկցիայի result storage-ը **ՊԱՏԿԱՆՈՒՄ Է** caller-ին. այն
+   caller-ի temporary է և ազատվում է սպառման կետում, ոչ callee-ի
+   cleanup-ում։
+
 ## 12. Զանգվածների lowering-ը
 
 1. Local array slot-ը **ՊԱՐՏԱՎՈՐ Է** ստեղծվի entry-ում՝ `null`
@@ -447,6 +561,14 @@ RValue
 9. Կրկնվող `DIM`-ը loop-ում **ՊԱՐՏԱՎՈՐ Է** աշխատի առանց leak-ի. հին
    descriptor-ը ոչնչացվում է նորից առաջ։
 10. Զանգվածի descriptor-ը **ՉՊԵՏՔ Է** պատճենվի որպես սեփականատեր։
+11. `BOOL` զանգվածի element-ի storage-ը **ՊԱՐՏԱՎՈՐ Է** լինի `i8`,
+    ոչ `i1`. `avium_bool_array_at`-ը վերադարձնում է C `bool*`, որի
+    storage-ը մեկ բայթ է։ Load-ը՝ `i8` + `icmp ne 0` կամ `trunc` դեպի
+    `i1`, store-ը՝ `zext i1 → i8`։
+12. Codegen-ը **ՉՊԵՏՔ Է** ստեղծի `i1*` կամ `i1`-ով element-ային
+    զանգված։ `i1`-ը միայն scalar `BOOL` արժեքի և user ABI-ի համար է։
+    C ABI-ի `sizeof(bool) == 1` պայմանը **ՊԱՐՏԱՎՈՐ Է** ամրագրվի ABI
+    թեստով։
 
 ## 13. Builtin-ների lowering-ը
 
@@ -474,6 +596,24 @@ RValue
    քանի դեռ լեզուն չի սահմանում overload։
 6. `Input`-ի և `STR`-ի result storage-ը **ՊԱՐՏԱՎՈՐ Է** լինի
    գրելի և առանց նախնական ownership-ի։
+7. `Print`-ի `TEXT` արգումենտը կարող է լինել borrowed կամ owned
+   temporary։ Եթե owned է, այն **ՊԱՐՏԱՎՈՐ Է** ոչնչացվի `avium_print`-ից
+   հետո, քանի որ `Print`-ը արգումենտի սեփականություն չի վերցնում։
+8. `Input`-ը և `STR`-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնեն owned `TEXT`
+   caller-ի result storage-ում։ Այդ storage-ը caller-ի temporary է և
+   ազատվում է սպառման կետում՝ ըստ 11.1-ի։
+9. `NUM`-ը և `LEN(TEXT)`-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնեն scalar արժեք
+   անմիջականորեն. `TEXT` արգումենտի owned temporary-ն ազատվում է
+   runtime call-ից հետո։
+10. `LEN(array)`-ը **ՊԱՐՏԱՎՈՐ Է** ստանա borrowed `avium_array*` և
+    վերադարձնի `REAL`՝ առանց descriptor-ի ownership փոխելու։
+11. Builtin-ի `Apply`-ի արդյունքը **ՊԱՐՏԱՎՈՐ Է** ունենա նույն
+    ownership-ը, ինչ նկարագրված է. `TEXT`-ը՝ owned temporary,
+    `REAL`/`BOOL`-ը՝ scalar value։ Չօգտագործված owned result-ը
+    **ՊԱՐՏԱՎՈՐ Է** ոչնչացվի արտահայտության ավարտին։
+12. Բոլոր builtin-ները **ՊԱՐՏԱՎՈՐ Է** օգտագործեն `RuntimeAbi`-ի ճշտիվ
+    հայտարարությունները և փոխանցեն `node.line`-ը այն ֆունկցիաներին,
+    որոնք ընդունում են `line`։
 
 ## 14. User subroutine-ների կանչերը
 
@@ -493,6 +633,14 @@ RValue
    կանչից հետո, երբ callee-ն արդեն պատճենել է այն։
 8. Recursive, forward և mutual կանչերը **ՊԱՐՏԱՎՈՐ Է** աշխատեն
    նախնական հայտարարման շնորհիվ։
+9. `TEXT` վերադարձնող user call-ի result storage-ը **ՊԱՏԿԱՆՈՒՄ Է**
+   caller-ին և վերաբերվում է որպես owned temporary՝ ըստ 11.1-ի։
+   Callee-ն այն cleanup-ում չի ոչնչացնում։
+10. `TEXT` արգումենտի դեպքում callee-ն entry-ում պատճեն է ստեղծում.
+   caller-ը **ՊԱՐՏԱՎՈՐ Է** owned temporary-ն ազատի call-ից հետո, իսկ
+   borrowed արգումենտը չոչնչացնի։
+11. Զանգվածի արգումենտը borrowed descriptor է. callee-ն կարող է փոխել
+    տարրերը, բայց **ՉՊԵՏՔ Է** ոչնչացնի կամ փոխարինի descriptor-ը։
 
 ## 15. Սխալների վերաբերյալ պահանջներ
 
@@ -517,6 +665,10 @@ Codegen-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնի `Error` հետևյալ �
    հաջող ավարտը. դա անում է Driver-ը միայն հաջող վերադարձից հետո։
 4. Ձախողումից հետո `_builder`-ի insertion point-ը **ՊԱՐՏԱՎՈՐ Է**
    մաքրվի, որպեսզի կրկնակի օգտագործումը չառաջացնի UB։
+5. Codegen-ի `Error.message`-ը **ՊԱՐՏԱՎՈՐ Է** լինի ներքին տեխնիկական
+   հաղորդագրություն (ներկա պահին անգլերեն)։ Այն **ՉՊԵՏՔ Է** դիտարկվի
+   որպես Կեռասի լեզվական ախտորոշում կամ թարգմանվի Codegen-ի ներսում.
+   Driver-ը կարող է ավելացնել ֆայլի/տողի համատեքստը։
 
 ## 16. Դետերմինիզմ և արտադրողականություն
 
@@ -615,11 +767,10 @@ ctest --test-dir build -R prunus.tests --output-on-failure
    մարմնից հետո ավելացնում `ret void`։ Cleanup/return slot դեռ չկա։
 3. `emit(Sequence&)`-ը դեռ չի բաց թողնում terminator-ից հետո
    հրամանները. դա պարտադիր է դառնում control-flow-ի հետ։
-4. Codegen-ի սխալի հաղորդագրությունները ներկա պահին անգլերեն են,
-   մինչդեռ լեզվական ախտորոշումները՝ հայերեն։ Պետք է որոշել
-   միասնական քաղաքականություն. առաջարկը՝ ներքին codegen-ի սխալները
-   թողնել անգլերեն, իսկ օգտագործողին հասնողը՝ Driver-ում թարգմանել
-   կամ ներառել համատեքստ։
+4. Codegen-ի սխալի հաղորդագրությունները ներքին տեխնիկական
+   հաղորդագրություններ են և գրվում են անգլերեն։ Դրանք լեզվական
+   ախտորոշում չեն. թարգմանությունը կամ օգտագործողին հարմարեցումը
+   Driver-ի պատասխանատվությունն է։
 
 ## 19. Ինչ չի մտնում այս մոդուլի մեջ
 
@@ -633,25 +784,46 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 
 Այս ամենը պատկանում է Driver-ին կամ ապագա առանձին մոդուլների։
 
-## 20. Բաց հարցեր
+## 20. Փակված որոշումներ և հետագա ոչ բլոկավորող հարցեր
 
-1. **`TEXT` temporary-ների ազատման կետը.** Արդյո՞ք բավարար է
-   cleanup-ը, թե՞ պետք է ամեն temporary ազատվի օգտագործումից
-   անմիջապես հետո։ Սպեցիֆիկացիան պահանջում է վերջինը՝ loop-երում
-   leak-ից խուսափելու համար։
-2. **`FOR`-ի քայլի նշանը.** Եթե `step`-ը դինամիկ արտահայտություն
-   չէ (քերականությունը թույլ է տալիս միայն լիտերալ), կարելի է
-   որոշել compile-time-ում։ Եթե ապագայում դինամիկ դառնա, պետք է
-   runtime branch։
-3. **`BOOL` զանգվածի storage-ը.** `i8` load/store + `trunc/zext`-ը
-   պարտադիր է C ABI-ի համար, բայց պետք է ամրագրվի թեստով։
-4. **Codegen-ի սխալների լեզուն և ձևը.** Հայերեն թե անգլերեն,
-   `Error` թե `Diagnostics`։
-5. **Optimization-ը.** Ներկա module-ը ստեղծվում է առանց optimization
-   pipeline-ի. արդյո՞ք `generate()`-ը պետք է կիրառի սկզբնական
-   canonicalization, թե՞ թողնի `.ll`-ը հում։
-6. **Target-ի աջակցությունը.** Միայն host target, թե՞ նաև
-   cross-compilation։ Ներկա պահանջը՝ host-only։
+### 20.1. Փակված որոշումներ
+
+1. **`TEXT` temporary-ների lifetime.** Owned temporary-ները ազատվում են
+   սպառման կետում՝ ըստ 11.1-ի։ Cleanup-ը զբաղվում է միայն named
+   local/parameter-ներով, ոչ temporary-ներով։
+2. **`BOOL` զանգվածի storage.** Element-ը `i8` է. load/store-ը՝
+   `i8` ↔ `i1` փոխարկումով, ոչ `i1*`։
+3. **`FOR`-ի step և control flow.** `step`-ը compile-time `Number`
+   հաստատուն է, զրոն semantic-ով մերժված է, նշանը՝ compile-time։
+   Block-երը՝ `condition`/`body`/`increment`/`exit`։
+4. **`RETURN` և cleanup.** Բոլոր `RETURN`-ները branch են անում
+   ընդհանուր cleanup, որտեղ ոչնչացվում են owned local/parameter-ները,
+   ապա կատարվում է միակ `ret`-ը։ Caller-ի `TEXT` result storage-ը և
+   borrowed array-ը cleanup-ում չեն ոչնչացվում։
+5. **Builtin-ների պայմանագրերը.** `Print`-ը՝ strict `TEXT`, `Input`/`STR`-ը՝
+   owned `TEXT` caller-ի result storage-ում, `NUM`/`LEN`-ը՝ scalar
+   արդյունք, `LEN(array)`-ը՝ borrowed descriptor։ Բոլոր արգումենտների
+   owned temporary-ները ազատվում են call-ից հետո։
+6. **`NodeId`/`SymbolId`-ի սահմանները.** Դրանք ներքին նույնականացուցիչներ
+   են, ոչ հրատարակվող ABI. Codegen-ը դրանք օգտագործում է միայն
+   `SemanticModel`/`SymbolTable`-ի կապերի և `avium.subroutine.<id>`
+   անվան համար։
+7. **LLVM target և Runtime ABI.** Աջակցվում է միայն native target-ը.
+   runtime-ը պետք է կոմպիլացված լինի նույն triple/DataLayout-ով։
+   `uint32_t line`-ը և `int32_t compare`-ը՝ `i32`, `%avium.text`-ը՝
+   համաձայն 09 սպեցիֆիկացիայի։
+8. **Codegen-ի սխալների լեզուն.** `Error.message`-ը ներքին տեխնիկական
+   հաղորդագրություն է (անգլերեն) և չի համարվում լեզվական ախտորոշում։
+
+### 20.2. Հետագա, ոչ բլոկավորող հարցեր
+
+- **Optimization pipeline.** `generate()`-ը թողնում է չօպտիմիզացված IR.
+  օպտիմիզացիան ապագա pass manager-ի գործն է և չի ազդում ներկա
+  lowering-ի պայմանագրերի վրա։
+- **Cross-compilation.** Ներկա փուլում աջակցվում է միայն host target-ը.
+  cross-compilation-ը ապագա ընդլայնում է։
+- **Object/link/JIT/debug info.** Դրանք այս մոդուլի սահմանից դուրս են
+  և չեն բլոկավորում CodeGen-ի հիմնական իրականացումը։
 
 ## 21. Հղումներ
 

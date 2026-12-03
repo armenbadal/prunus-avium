@@ -164,7 +164,7 @@ RValue
 4. Borrowed արժեքը գոյություն ունեցող storage-ին վերագրելիս՝
    `avium_text_copy_assign`, owned temporary-ն՝ `avium_text_move_assign`։
 5. `TEXT` temporary-ն օգտագործելուց անմիջապես հետո release-վում է. cleanup-ը
-   միայն վերջին ցանցն է, որպեսզի loop-ում temporary-ները չկուտակվեն։
+   զբաղվում է միայն named local/parameter-ներով, ոչ temporary-ներով։
 6. `TEXT` function-ի result storage-ը պատկանում է caller-ին. callee-ն այն
    cleanup-ում չի ոչնչացնում, այլ միայն move/copy է անում վերադարձի պահին։
 7. Local array-ը cleanup-ում ոչնչացվում է, borrowed array parameter-ը՝ ոչ։

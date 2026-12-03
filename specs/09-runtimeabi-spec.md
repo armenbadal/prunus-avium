@@ -119,6 +119,12 @@ RuntimeAbi(module)
 ընթացիկ C ABI-ին. եթե target-ը փոխի `int`-ի լայնությունը, ABI թեստը
 պետք է բացահայտի։
 
+`BOOL` զանգվածի element-ի storage-ը **ՊԱՐՏԱՎՈՐ Է** լինի C `bool`
+(մեկ բայթ)։ `avium_bool_array_at`-ը վերադարձնում է `bool*`, ոչ `i1*`։
+Codegen-ը element-ը **ՊԱՐՏԱՎՈՐ Է** load/store անի `i8`-ով և փոխարկի
+`i1`-ի (`icmp ne 0`/`zext`)։ ABI թեստը **ՊԱՐՏԱՎՈՐ Է** հաստատի
+`sizeof(bool) == 1` պայմանը։
+
 ### 4.3. I/O և թվեր
 
 | LLVM անուն | Վերադարձ | Պարամետրեր | Նշում |
