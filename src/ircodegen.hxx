@@ -141,6 +141,13 @@ private:
     std::expected<void, Error> storeDefault(const Storage& storage);
     bool currentBlockTerminated() const;
 
+    llvm::BasicBlock* createBlock(std::string_view name);
+    std::expected<llvm::Value*, Error> emitScalar(Expression& node, ScalarType::Name expected, std::string_view message);
+    std::expected<llvm::Value*, Error> emitCondition(Expression& node);
+    std::expected<llvm::Value*, Error> emitReal(Expression& node);
+    void branchIfOpen(llvm::BasicBlock* target);
+    void markUnreachableIfDead(llvm::BasicBlock* block);
+
     llvm::FunctionType* createFunctionType(const SubroutineSignature& ss) const;
     llvm::Type* fromCerasusType(const ScalarType& t) const;
     llvm::Type* fromCerasusType(const ArrayType& t) const;

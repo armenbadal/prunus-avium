@@ -418,9 +418,11 @@ _`AND`/`OR` short-circuit-ը նախապես իրականացվել է Փուլ 3
 
 #### Կառավարման հոսքի մանրամասն պլան (Փուլ 1)
 
-_Կարգավիճակ (2026-12-04). Քայլ 0-ը կատարված է. baseline-ը՝ 7/7, harness-ը՝
-`tests/test_codegen.hxx`-ում, նոր թեստային ֆայլերը գրանցված են CMake-ում։ Մյուս
-քայլերը դեռ չեն սկսվել։_
+_Կարգավիճակ (2026-12-04). Քայլ 0-ը և 1-ը կատարված են. baseline-ը՝ 7/7,
+harness-ը՝ `tests/test_codegen.hxx`-ում, նոր թեստային ֆայլերը գրանցված են
+CMake-ում, իսկ `ircodegen`-ում ավելացված են `createBlock`, `emitScalar`,
+`emitCondition`, `emitReal`, `branchIfOpen` և `markUnreachableIfDead`
+helper-ները։ Քայլ 2-ը դեռ չի սկսվել։_
 
 ##### Նպատակ և սահման
 

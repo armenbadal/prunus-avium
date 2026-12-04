@@ -716,6 +716,53 @@ bool IRCodeGen::currentBlockTerminated() const
     return block != nullptr && !block->empty() && block->back().isTerminator();
 }
 
+// Ստեղծում է նոր block ընթացիկ ենթածրագրի ֆունկցիայում։
+llvm::BasicBlock* IRCodeGen::createBlock(std::string_view name)
+{
+    return llvm::BasicBlock::Create(_context, llvm::StringRef{name.data(), name.size()}, _frame->function);
+}
+
+// Scalar արտահայտությունը ստուգվում է ըստ սպասվող տիպի։
+std::expected<llvm::Value*, Error> IRCodeGen::emitScalar(Expression& node, ScalarType::Name expected, std::string_view message)
+{
+    auto value = emit(node);
+    if( !value )
+        return std::unexpected(std::move(value.error()));
+    if( !value->isScalar() || value->type->base()._name != expected )
+        return std::unexpected(Error{node.line, std::string{message}});
+    return value->value;
+}
+
+// Պայմանի արտահայտությունը պետք է լինի scalar BOOL։
+std::expected<llvm::Value*, Error> IRCodeGen::emitCondition(Expression& node)
+{
+    return emitScalar(node, ScalarType::Name::Bool, "IR code generation requires a BOOL condition");
+}
+
+// Սահմանային արտահայտությունը պետք է լինի scalar REAL։
+std::expected<llvm::Value*, Error> IRCodeGen::emitReal(Expression& node)
+{
+    return emitScalar(node, ScalarType::Name::Real, "IR code generation requires a REAL expression");
+}
+
+// Բաց block-ը branch է անում նշված block-ին։
+void IRCodeGen::branchIfOpen(llvm::BasicBlock* target)
+{
+    if( !currentBlockTerminated() )
+        _builder.CreateBr(target);
+}
+
+// Անհասանելի block-ը ավարտվում է unreachable-ով՝ հետագա հրամանները բաց թողնելու համար։
+void IRCodeGen::markUnreachableIfDead(llvm::BasicBlock* block)
+{
+    if( block->hasNPredecessorsOrMore(1) || (!block->empty() && block->back().isTerminator()) )
+        return;
+    const auto point = _builder.saveIP();
+    _builder.SetInsertPoint(block);
+    _builder.CreateUnreachable();
+    _builder.restoreIP(point);
+}
+
 llvm::FunctionType* IRCodeGen::createFunctionType(const SubroutineSignature& ss) const
 {
     const auto returnsText = ss.returnType != nullptr && ss.returnType->_name == ScalarType::Name::Text;
