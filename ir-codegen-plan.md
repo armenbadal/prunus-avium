@@ -823,10 +823,10 @@ clang-format --dry-run --Werror src/*.cxx src/*.hxx tests/*.cxx tests/*.hxx \
 
 ### Փուլ 5․ user subroutine-ների կանչեր
 
-_Կարգավիճակ (2026-12-04). Փուլն ընթացքի մեջ է. `CALL`-ը և scalar `Apply`-ը
-արդեն lowering-վում են, baseline-ը՝ `ctest` 9/9։ Մնում են ձախից աջ կարգի
-լրացուցիչ թեստերը, forward/recursive/mutual execution-ը և բացասական
-դեպքերը։_
+_Կարգավիճակ (2026-12-04). Ֆունկցիոնալ մասը ավարտված է. `CALL`-ը և scalar
+`Apply`-ը lowering-վում են, արգումենտների կարգը, 0–5 արգումենտը,
+forward/recursive/mutual execution-ը և անվտանգ սխալի դեպքերը ծածկված են,
+baseline-ը՝ `ctest` 9/9։ Մնում է Քայլ 7-ի փաստաթղթային/սպեցիօ փակումը։_
 
 > **Անվանման մասին.** `work-plan.md`-ում սա M3-ի «calls» մասն է, իսկ
 > ընթացիկ փուլային բաժանման մեջ՝ «Փուլ 2. User subroutine-ներ»։ Նույն
@@ -1242,6 +1242,12 @@ recursive և mutual call-երի ճիշտ թիրախները։ JIT-ով ստու�
 - `lli` smoke-ը (`prunus.lli.calls`) ավարտվում է առանց սխալի։
 
 ##### Քայլ 6. Կանչերի սխալներ և բացակայող binding-ներ
+
+_Կարգավիճակ (2026-12-04). Ավելացված են բացասական թեստեր՝ `CALL`-ի և
+`Apply`-ի բացակայող binding, ոչ-subroutine callee, անվավեր `SymbolId`,
+builtin, `TEXT` վերադարձ և `TEXT` պարամետր։ Բոլորը վերադարձնում են
+`Error`՝ առանց crash-ի. լեզվական role/type/arity դեպքերը մնում են
+`semantic_test.cxx`-ում։_
 
 Տևողությունը՝ ~1 օր։
 

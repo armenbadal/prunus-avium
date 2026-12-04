@@ -34,6 +34,30 @@ struct Compiled {
     SemanticModel model;
 };
 
+// Թեստային բացասական դեպքերի համար՝ parse + semantic առանց codegen-ի։
+struct Analyzed {
+    std::unique_ptr<Program> program;
+    SymbolTable symbols;
+    SemanticModel model;
+};
+
+inline Analyzed analyzeSource(std::string_view source)
+{
+    std::istringstream input{std::string{source}};
+    Scanner scanner{input};
+    Diagnostics diagnostics;
+    Parser parser{scanner, diagnostics};
+    auto program = parser.parse();
+    REQUIRE(diagnostics.count() == 0);
+
+    SymbolTable symbols;
+    SemanticModel model;
+    SemanticContext semanticContext{symbols, model, diagnostics};
+    SemanticAnalyzer analyzer{semanticContext};
+    REQUIRE(analyzer.analyze(*program));
+    return Analyzed{std::move(program), std::move(symbols), std::move(model)};
+}
+
 inline Compiled compile(Program::Ptr program)
 {
     SymbolTable symbols;

@@ -332,6 +332,135 @@ TEST_CASE("recursive calls target the same function", "[codegen-calls]")
     CHECK(firstCallTo(*fact, *fact) != nullptr);
 }
 
+TEST_CASE("CALL reports a missing callee binding", "[codegen-calls]")
+{
+    auto analyzed = analyzeSource(
+        "SUB Note(x AS REAL)\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "CALL Note 1\n"
+        "END SUB\n");
+
+    const auto* call = findCall(*analyzed.program);
+    REQUIRE(call != nullptr);
+    analyzed.model.bind(call->id(), UnknownSymbol);
+
+    llvm::LLVMContext context;
+    auto result = IRCodeGen{context, *analyzed.program, analyzed.symbols, analyzed.model}.generate();
+    REQUIRE_FALSE(result);
+    CHECK(std::get<0>(result.error()) == call->line);
+    CHECK(std::get<1>(result.error()).find("valid callee binding") != std::string::npos);
+}
+
+TEST_CASE("CALL rejects a non-subroutine callee binding", "[codegen-calls]")
+{
+    auto analyzed = analyzeSource(
+        "SUB Note(x AS REAL)\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "CALL Note 1\n"
+        "END SUB\n");
+
+    const auto* note = findSubroutine(*analyzed.program, "Note");
+    REQUIRE(note != nullptr);
+    const auto parameterId = analyzed.model.symbol(note->_parameters.front()->id());
+    REQUIRE(parameterId.has_value());
+
+    const auto* call = findCall(*analyzed.program);
+    REQUIRE(call != nullptr);
+    analyzed.model.bind(call->id(), *parameterId);
+
+    llvm::LLVMContext context;
+    auto result = IRCodeGen{context, *analyzed.program, analyzed.symbols, analyzed.model}.generate();
+    REQUIRE_FALSE(result);
+    CHECK(std::get<0>(result.error()) == call->line);
+    CHECK(std::get<1>(result.error()).find("subroutine callee") != std::string::npos);
+}
+
+TEST_CASE("CALL rejects an invalid callee symbol id", "[codegen-calls]")
+{
+    auto analyzed = analyzeSource(
+        "SUB Note(x AS REAL)\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "CALL Note 1\n"
+        "END SUB\n");
+
+    const auto* call = findCall(*analyzed.program);
+    REQUIRE(call != nullptr);
+    analyzed.model.bind(call->id(), static_cast<SymbolId>(analyzed.symbols.size() + 1));
+
+    llvm::LLVMContext context;
+    auto result = IRCodeGen{context, *analyzed.program, analyzed.symbols, analyzed.model}.generate();
+    REQUIRE_FALSE(result);
+    CHECK(std::get<0>(result.error()) == call->line);
+    CHECK(std::get<1>(result.error()).find("valid callee binding") != std::string::npos);
+}
+
+TEST_CASE("Apply reports a missing callee binding", "[codegen-calls]")
+{
+    auto analyzed = analyzeSource(
+        "SUB Helper(x AS REAL) AS REAL\n"
+        "RETURN x\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "DIM y AS REAL\n"
+        "LET y = Helper(1)\n"
+        "END SUB\n");
+
+    const auto* apply = findApply(*analyzed.program);
+    REQUIRE(apply != nullptr);
+    analyzed.model.bind(apply->id(), UnknownSymbol);
+
+    llvm::LLVMContext context;
+    auto result = IRCodeGen{context, *analyzed.program, analyzed.symbols, analyzed.model}.generate();
+    REQUIRE_FALSE(result);
+    CHECK(std::get<0>(result.error()) == apply->line);
+    CHECK(std::get<1>(result.error()).find("valid callee binding") != std::string::npos);
+}
+
+TEST_CASE("builtin calls return a phase error", "[codegen-calls]")
+{
+    auto analyzed = analyzeSource(
+        "SUB Main\n"
+        "CALL Print \"hello\"\n"
+        "END SUB\n");
+
+    llvm::LLVMContext context;
+    auto result = IRCodeGen{context, *analyzed.program, analyzed.symbols, analyzed.model}.generate();
+    REQUIRE_FALSE(result);
+    CHECK(std::get<1>(result.error()).find("built-in subroutine calls") != std::string::npos);
+}
+
+TEST_CASE("TEXT-returning functions return a phase error", "[codegen-calls]")
+{
+    auto analyzed = analyzeSource(
+        "SUB TextValue() AS TEXT\n"
+        "RETURN \"hello\"\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "END SUB\n");
+
+    llvm::LLVMContext context;
+    auto result = IRCodeGen{context, *analyzed.program, analyzed.symbols, analyzed.model}.generate();
+    REQUIRE_FALSE(result);
+    CHECK(std::get<1>(result.error()).find("scalar return types only") != std::string::npos);
+}
+
+TEST_CASE("TEXT parameters return a phase error", "[codegen-calls]")
+{
+    auto analyzed = analyzeSource(
+        "SUB TextArg(x AS TEXT)\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "END SUB\n");
+
+    llvm::LLVMContext context;
+    auto result = IRCodeGen{context, *analyzed.program, analyzed.symbols, analyzed.model}.generate();
+    REQUIRE_FALSE(result);
+    CHECK(std::get<1>(result.error()).find("scalar storage only") != std::string::npos);
+}
+
 TEST_CASE("subroutine declaration reports a missing binding", "[codegen-calls]")
 {
     auto compiled = compileSource(
