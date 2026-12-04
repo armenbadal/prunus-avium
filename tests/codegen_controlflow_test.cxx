@@ -608,3 +608,55 @@ TEST_CASE("IR code generator branches FOR RETURN through cleanup", "[ircodegen][
     CHECK(soleSuccessor(*loopBody) == cleanupBlock(*function));
     CHECK(soleSuccessor(*exit) == cleanupBlock(*function));
 }
+
+TEST_CASE("IR code generator routes every nested RETURN through one cleanup", "[ircodegen][codegen-controlflow]")
+{
+    auto compiled = compileSource(
+        "SUB Pick(flag AS BOOL) AS REAL\n"
+        "DIM x AS REAL\n"
+        "IF flag THEN\n"
+        "RETURN 1\n"
+        "END IF\n"
+        "WHILE flag\n"
+        "IF flag THEN\n"
+        "RETURN 2\n"
+        "END IF\n"
+        "END WHILE\n"
+        "FOR i = 1 TO 3\n"
+        "IF flag THEN\n"
+        "RETURN 3\n"
+        "END IF\n"
+        "END FOR\n"
+        "RETURN x\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "END SUB\n");
+    const auto* function = subroutine(compiled, "Pick");
+    const auto* cleanup = cleanupBlock(*function);
+    CHECK(returnCount(*function) == 1);
+
+    const auto* result = llvm::dyn_cast<llvm::ReturnInst>(cleanup->getTerminator());
+    REQUIRE(result != nullptr);
+    const auto* loaded = llvm::dyn_cast<llvm::LoadInst>(result->getReturnValue());
+    REQUIRE(loaded != nullptr);
+    const auto* slot = llvm::dyn_cast<llvm::AllocaInst>(loaded->getPointerOperand());
+    REQUIRE(slot != nullptr);
+    CHECK(slot->getParent() == &function->getEntryBlock());
+
+    std::size_t returns = 0;
+    for( const auto& block : *function ) {
+        if( &block == &function->getEntryBlock() || &block == cleanup )
+            continue;
+        for( const auto& instruction : block ) {
+            const auto* store = llvm::dyn_cast<llvm::StoreInst>(&instruction);
+            if( store == nullptr || store->getPointerOperand() != slot )
+                continue;
+            ++returns;
+            CHECK(store->getNextNode() == block.getTerminator());
+            const auto* branch = llvm::dyn_cast<llvm::UncondBrInst>(block.getTerminator());
+            REQUIRE(branch != nullptr);
+            CHECK(branch->getSuccessor(0) == cleanup);
+        }
+    }
+    CHECK(returns == 4);
+}

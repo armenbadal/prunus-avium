@@ -758,6 +758,7 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 - scalar `Number`/`Boolean`/`Variable` արժեքները,
 - scalar `LET`-ը՝ scalar արտահայտությունների RHS-ով,
 - scalar `RETURN`-ը՝ scalar արտահայտություններով և cleanup-ով,
+- nested IF/WHILE/FOR-ից բոլոր `RETURN`-ները՝ միակ cleanup և մեկ `ret`,
 - scalar `IF`/`ELSEIF`/`ELSE`-ը՝ nested, դատարկ և `RETURN` պարունակող ճյուղերով,
 - scalar `WHILE`-ը՝ condition/body/exit block-երով և early return-ով,
 - scalar `FOR`-ը՝ մեկանգամյա bounds-երով, դրական/բացասական step-ով և counter slot-ով,
