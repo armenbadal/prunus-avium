@@ -1,6 +1,6 @@
 # LLVM IR CodeGen մոդուլի սպեցիֆիկացիա
 
-**Կարգավիճակ՝** մասնակի (scalar)
+**Կարգավիճակ՝** մասնակի (scalar control flow)
 **Իրականացման կարգ՝** 10
 **Սկզբնաղբյուր՝** `src/ircodegen.hxx`, `src/ircodegen.cxx`
 **Թեստեր՝** `tests/ircodegen_test.cxx`, `tests/codegen_scalar_test.cxx`,
@@ -768,7 +768,8 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 - scalar `WHILE`-ը՝ condition/body/exit block-երով և early return-ով,
 - scalar `FOR`-ը՝ մեկանգամյա bounds-երով, դրական/բացասական step-ով և counter slot-ով,
 - unary/բինար թվաբանությունը, համեմատությունները և short-circuit-ը,
-- `lli` scalar smoke թեստը։
+- `prunus.lli.scalar` և `prunus.lli.controlflow` smoke թեստերը,
+- MCJIT execution թեստերը։
 
 Դեռ **ՆԱԽԱՏԵՍՎԱԾ** են.
 

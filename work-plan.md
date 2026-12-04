@@ -104,23 +104,25 @@ _Կարգավիճակ (2026-12-04). Փուլը հիմնականում ավարտ
 - [x] Իրականացնել `Number`, `Boolean`, `Variable`, `Unary`, `Binary` (առանց `Index`/`Conc`), `Let` scalar-ների համար։
 - [x] `AND`/`OR`-ը՝ կարճ հաշվարկման branch + PHI, ոչ `select`։ (`emitLogical`)
 - [x] `\`-ը՝ `fdiv` + `llvm.trunc`; `MOD`-ը՝ `frem`; `^`-ը՝ `llvm.pow.f64`։
-- [x] `RETURN`-ը՝ return slot + cleanup block. _Բոլոր ճյուղերը cleanup-ով կլինեն M3-ում, երբ ավելանան `IF`/`WHILE`/`FOR`։_
+- [x] `RETURN`-ը՝ return slot + cleanup block. _Բոլոր ճյուղերը cleanup-ով են անցնում M3-ի control-flow մասում։_
 - [x] Թեստեր՝ scalar LET, բոլոր թվաբանական/համեմատական/տրամաբանական գործողությունները, short-circuit, early return, `verifyModule`։
 
 **Ընդունման չափանիշ.** `SUB Main`-ից բացի, scalar-only ծրագրերը գեներացնում են վավեր IR, և `lli`-ն կատարում է դրանք առանց runtime կանչերի։ _Ձեռք է բերված `scalar_smoke.bas`-ի `lli` թեստով (`prunus.lli.scalar`)։ `case01`-ը դեռ չի ստուգվել որպես ամբողջություն։_
 
 ### M3. Control flow և user subroutine-ներ
 
-Սա Փուլ 4–5-ն է։
+Սա Փուլ 4–5-ն է։ _Control-flow մասը (Փուլ 1) ավարտված է. բաց են user
+subroutine-ների կանչերը։_
 
-- [ ] `IF`/`ELSEIF`/`ELSE`՝ condition/then/next/merge block-երով. terminator-ից հետո այլևս հրաման չավելացնել։
-- [ ] `WHILE`՝ condition/body/exit block-երով։
-- [ ] `FOR`՝ begin/end/step-ը մեկ անգամ հաշվարկել, counter-ը՝ slot-ում, դրական/բացասական քայլի `<=`/`>=`։
+- [x] `IF`/`ELSEIF`/`ELSE`՝ condition/then/next/merge block-երով. terminator-ից հետո այլևս հրաման չավելացնել։
+- [x] `WHILE`՝ condition/body/exit block-երով։
+- [x] `FOR`՝ begin/end/step-ը մեկ անգամ հաշվարկել, counter-ը՝ slot-ում, դրական/բացասական քայլի `<=`/`>=`։
 - [ ] `CALL` և `Apply`՝ `SymbolId`-ով ֆունկցիա գտնել, արգումենտների ձևը/տիպը՝ ըստ `SemanticModel`-ի։
 - [ ] Forward/recursive/mutual calls՝ արդեն հիմք կա, ավելացնել թեստեր։
 - [ ] `TEXT` վերադարձնող ֆունկցիայի result pointer-ի ABI-ն՝ caller-ի temporary slot-ով։
-- [ ] `definitelyReturns`-ի հետ համաձայնեցնել codegen-ի cleanup-ը. անհասանելի հրամանները բաց թողնել։
-- [ ] Թեստեր՝ nested `IF`/`WHILE`, դատարկ մարմիններ, early return, `Gcd`/`IsPrime` տրամաբանությունը, recursion։
+- [x] `definitelyReturns`-ի հետ համաձայնեցնել codegen-ի cleanup-ը. անհասանելի հրամանները բաց թողնել։
+- [x] Թեստեր՝ nested `IF`/`WHILE`/`FOR`, դատարկ մարմիններ, early return։
+- [ ] Թեստեր՝ `Gcd`/`IsPrime` տրամաբանությունը և recursion։
 
 **Ընդունման չափանիշ.** Մի քանի user subroutine-ով, առանց text/array-ի ծրագիր գեներացնում և կատարում է ճիշտ արդյունք (կարելի է ստուգել IR-ի կամ test-only C wrapper-ի միջոցով)։
 
@@ -286,7 +288,7 @@ M0  Կանաչ baseline
 
 1. ✅ **M0-ը.** ուղղված է `symbols_test`-ը, terminator-ի ստուգումը, `clang-format`-ը. `ctest`-ը կանաչ է։ Մնում է դատարկ ենթածրագրի regression թեստը և Release build-ը։
 2. ✅ **M1-ի առաջին կտորը.** `avium_text_copy_assign`-ը, ABI declaration-ը և runtime թեստերը կան։
-3. ✅ **M2-ի scalar մասը.** `Storage`/`RValue`, entry/body/cleanup block-երը և scalar lowering-ը իրականացված են։ Հաջորդ քայլը՝ `IF`/`WHILE`/`FOR` (M3), կամ `TEXT` literal-ը (M4)։
+3. ✅ **M2-ի scalar և M3-ի control-flow մասերը.** `Storage`/`RValue`, entry/body/cleanup block-երը, scalar lowering-ը և `IF`/`WHILE`/`FOR`-ը իրականացված են։ Հաջորդ քայլը՝ M3-ի user call-երը կամ M4-ի `TEXT` literal-ը։
 
 ## 6. Բաց հարցեր, որոնք պետք է պատասխանել մինչև M2-ը
 

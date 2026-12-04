@@ -264,17 +264,19 @@ Frontend-ը և runtime-ը պատրաստ են backend-ի հետ ինտեգրմա
 - Իրականացված են scalar `LET`-ը, scalar `RETURN`-ը cleanup-ով, `Number`-ը,
   `Boolean`-ը, `Variable`-ը, unary `+`/`-`/`NOT`-ը, թվաբանությունը,
   համեմատությունները և `AND`/`OR` short-circuit-ը։
-- `prunus.lli.scalar` CTest-ը `lli`-ով կատարում է scalar `LET`/արտահայտություն
-  ծրագիր և ստուգում ելքը։
+- Իրականացված են scalar `IF`/`ELSEIF`/`ELSE`-ը, `WHILE`-ը և `FOR`-ը՝
+  nested/early-return աջակցությամբ և միակ cleanup-ով։
+- `prunus.lli.scalar` և `prunus.lli.controlflow` CTest-երը `lli`-ով կատարում են
+  scalar և control-flow ծրագրեր, իսկ `codegen_execution_test.cxx`-ը MCJIT-ով
+  ստուգում է իրական արժեքները։
 - Հաջող pipeline-ի դեպքում CLI-ն LLVM IR-ը տպում է `stdout`, իսկ codegen-ի սխալի
   դեպքում հաղորդագրությունը՝ `stderr` և ավարտվում է `EXIT_FAILURE`-ով։
 
 M0-ն (կանաչ build/test), M1-ը (runtime ABI, `avium_text_copy_assign` և
-runtime թեստեր) և M2-ի scalar մասը ավարտված են։ Text/array storage-ը,
-ոչ-scalar արտահայտությունները և `TEXT` վերադարձը դեռ վերադարձնում են բացահայտ
-`Error`։ Հաջորդը Փուլ 4-ն է՝ `IF`/`WHILE`/`FOR` control flow-ը, ապա Փուլ 5-ը՝
-user subroutine-ների կանչերը։ `book/ch07-llvm-ir.md`-ը լրացվում է
-implementation-ին զուգահեռ։
+runtime թեստեր), M2-ի scalar մասը և Փուլ 4-ի scalar control flow-ը ավարտված են։
+Text/array storage-ը, user subroutine-ների կանչերը և `TEXT` վերադարձը դեռ
+վերադարձնում են բացահայտ `Error`։ Հաջորդը Փուլ 5-ն է՝ user subroutine-ների
+կանչերը։ `book/ch07-llvm-ir.md`-ը լրացվում է implementation-ին զուգահեռ։
 
 ## Անփոփոխ նախագծային պայմանագրեր
 
@@ -402,10 +404,10 @@ _Իրականացված են `BOOL`/`REAL` literal-ները, scalar variable loa
 - Առանձին թեստերով ամրագրել `\`, `MOD`, `^`, `NaN`, infinity և signed zero
   վարքը։
 
-### Փուլ 4․ control flow
+### Փուլ 4․ control flow (ավարտված՝ scalar)
 
-_`AND`/`OR` short-circuit-ը նախապես իրականացվել է Փուլ 3-ի հետ միասին. մնում են
-`IF`/`WHILE`/`FOR`-ը։_
+_`AND`/`OR` short-circuit-ը, `IF`/`ELSEIF`/`ELSE`-ը, `WHILE`-ը և `FOR`-ը
+իրականացված են. ստորև՝ մանրամասն պլանը։_
 
 - `IF`/`ELSEIF`/`ELSE`-ի համար կառուցել condition, branch և merge block-եր։
 - `WHILE`-ի համար կառուցել condition, body և exit block-եր։
@@ -418,7 +420,7 @@ _`AND`/`OR` short-circuit-ը նախապես իրականացվել է Փուլ 3
 
 #### Կառավարման հոսքի մանրամասն պլան (Փուլ 1)
 
-_Կարգավիճակ (2026-12-04). Քայլ 0-6-ը կատարված են. baseline-ը՝ 8/8, harness-ը՝
+_Կարգավիճակ (2026-12-04). Քայլ 0-7-ը կատարված են. baseline-ը՝ 8/8, harness-ը՝
 `tests/test_codegen.hxx`-ում, `ircodegen`-ում ավելացված են `createBlock`,
 `emitScalar`, `emitCondition`, `emitReal`, `branchIfOpen` և
 `markUnreachableIfDead` helper-ները, `IF`/`ELSEIF`/`ELSE`-ը՝
@@ -426,7 +428,7 @@ condition/then/next/merge block-երով, `WHILE`-ը՝ condition/body/exit
 block-երով, իսկ `FOR`-ը՝ մեկանգամյա bounds-երով և lazy increment block-ով։
 `RETURN`-ի բոլոր ուղիները ստուգված են մեկ cleanup-ով և մեկ `ret`-ով։
 MCJIT execution թեստերը և `prunus.lli.controlflow`-ը անցնում են։
-Հաջորդը Քայլ 7-ն է՝ վերջնական փաստաթղթային համաժամեցումը։_
+Փուլ 1-ը փակված է. հաջորդը Փուլ 5-ն է՝ user subroutine-ների կանչերը։_
 
 ##### Նպատակ և սահման
 
