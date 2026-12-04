@@ -1,9 +1,10 @@
 # LLVM IR CodeGen մոդուլի սպեցիֆիկացիա
 
-**Կարգավիճակ՝** մասնակի (կմախք)
+**Կարգավիճակ՝** մասնակի (scalar)
 **Իրականացման կարգ՝** 10
 **Սկզբնաղբյուր՝** `src/ircodegen.hxx`, `src/ircodegen.cxx`
-**Թեստեր՝** `tests/ircodegen_test.cxx`
+**Թեստեր՝** `tests/ircodegen_test.cxx`, `tests/codegen_scalar_test.cxx`,
+`prunus.lli.scalar`
 **Նորմատիվ հիմք՝** [`ir-codegen-plan.md`](../ir-codegen-plan.md),
 [`06-semantic-spec.md`](06-semantic-spec.md), [`09-runtimeabi-spec.md`](09-runtimeabi-spec.md),
 [`08-runtime-spec.md`](08-runtime-spec.md)
@@ -690,7 +691,7 @@ Codegen-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնի `Error` հետևյալ �
 1. Բոլոր վավեր Կեռաս ծրագրերը, ներառյալ text/array/input-ը, ստանում
    են վավեր IR։
 2. Codegen-ում **ՉԿԱ** «unsupported» ճյուղ վավեր AST հանգույցների
-   համար (ներկա կմախքը բացառություն է, որը պետք է վերանա)։
+   համար (ներկա scalar փուլը բացառություն է, որը պետք է վերանա)։
 3. Բոլոր `RETURN`-ները, loop-երը և nested block-երը անցնում են
    verifier-ով։
 4. Text/array ownership-ը մաքուր է ASan/LSan-ով բոլոր ուղիներում։
@@ -725,12 +726,15 @@ verifier-ը, կառուցվածքային ստուգումները և փոքր �
 ctest --test-dir build -R prunus.tests --output-on-failure
 ```
 
-Ներկա փուլում ընդունման նվազագույնը.
+Ներկա scalar փուլում ընդունման նվազագույնը.
 
 - դատարկ `Main`-ը գեներացնում է վավեր module և C `main`,
 - բոլոր ենթածրագրերը նախապես հայտարարված են,
-- unsupported հանգույցը վերադարձնում է `Error`,
-- module-ը անցնում է `verifyModule`-ով։
+- scalar `DIM`/`LET`/`RETURN`-ը և scalar արտահայտությունները գեներացնում են
+  վավեր IR,
+- ոչ-scalar կամ դեռ unsupported հանգույցը վերադարձնում է բացահայտ `Error`,
+- module-ը անցնում է `verifyModule`-ով,
+- `prunus.lli.scalar`-ը `lli`-ով կատարում է scalar ծրագիր և ստուգում ելքը։
 
 ## 18. Ընթացիկ վիճակը և բացերը
 

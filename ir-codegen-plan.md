@@ -257,14 +257,24 @@ Frontend-ը և runtime-ը պատրաստ են backend-ի հետ ինտեգրմա
   C entry point-ը, module verification-ը և unsupported հանգույցի error path-ը։
 - Դատարկ `Main`-ի block terminator-ի assertion-ը ուղղված է. block-ում հրահանգ
   ավելացնելուց առաջ ստուգվում է `empty()`/`isTerminator()` վիճակը։
+- `FunctionFrame`-ը, `Storage`-ը և `RValue`-ն ապահովում են ենթածրագրի վիճակը,
+  scalar slot-երը, entry/body/cleanup block-երը և կենտրոնացված default արժեքները։
+- Scalar պարամետրերն ու local-ները ստանում են slot entry-ում, scalar `DIM`-ը՝
+  default initialization, իսկ scalar ֆունկցիան՝ return slot։
+- Իրականացված են scalar `LET`-ը, scalar `RETURN`-ը cleanup-ով, `Number`-ը,
+  `Boolean`-ը, `Variable`-ը, unary `+`/`-`/`NOT`-ը, թվաբանությունը,
+  համեմատությունները և `AND`/`OR` short-circuit-ը։
+- `prunus.lli.scalar` CTest-ը `lli`-ով կատարում է scalar `LET`/արտահայտություն
+  ծրագիր և ստուգում ելքը։
 - Հաջող pipeline-ի դեպքում CLI-ն LLVM IR-ը տպում է `stdout`, իսկ codegen-ի սխալի
   դեպքում հաղորդագրությունը՝ `stderr` և ավարտվում է `EXIT_FAILURE`-ով։
 
-M0-ն (կանաչ build/test) և M1-ը (runtime ABI, `avium_text_copy_assign` և
-runtime թեստեր) ավարտված են։ Դեռ իրականացված չեն փոփոխականների storage-ը,
-արտահայտությունները, statement-ների իրական lowering-ը և cleanup-ը.
-հաջորդը M2-ն է՝ frame-ը և scalar codegen-ը։ `book/ch07-llvm-ir.md`-ը լրացվում
-է implementation-ին զուգահեռ։
+M0-ն (կանաչ build/test), M1-ը (runtime ABI, `avium_text_copy_assign` և
+runtime թեստեր) և M2-ի scalar մասը ավարտված են։ Text/array storage-ը,
+ոչ-scalar արտահայտությունները և `TEXT` վերադարձը դեռ վերադարձնում են բացահայտ
+`Error`։ Հաջորդը Փուլ 4-ն է՝ `IF`/`WHILE`/`FOR` control flow-ը, ապա Փուլ 5-ը՝
+user subroutine-ների կանչերը։ `book/ch07-llvm-ir.md`-ը լրացվում է
+implementation-ին զուգահեռ։
 
 ## Անփոփոխ նախագծային պայմանագրեր
 
@@ -359,7 +369,11 @@ symbol-ի `builtin` դրոշն ու canonical անունը բավարար են l
   alignment-ի համար։
 - Թեստերով ամրագրել builtin անունների վերապահված լինելը և signature-ները։
 
-### Փուլ 2․ subroutine frame և storage
+### Փուլ 2․ subroutine frame և storage (մասնակի՝ scalar)
+
+_Իրականացված են `FunctionFrame`-ը, scalar slot-երը, entry/body/cleanup block-երը
+և scalar return slot-ը։ `TEXT` պատճենումը, borrowed array պարամետրերը և
+ոչ-scalar ստորագրությունների ամբողջական թեստերը դեռ բաց են։_
 
 - Պահել `SymbolId → llvm::Function*` և ընթացիկ ենթածրագրի
   `SymbolId → Storage` քարտեզները։
@@ -372,7 +386,11 @@ symbol-ի `builtin` դրոշն ու canonical անունը բավարար են l
 - Թեստավորել procedure, scalar/text/array parameter-ները, return type-երը,
   forward declaration-ը և recursion-ը։
 
-### Փուլ 3․ scalar արտահայտություններ և `LET`
+### Փուլ 3․ scalar արտահայտություններ և `LET` (մասնակի՝ scalar)
+
+_Իրականացված են `BOOL`/`REAL` literal-ները, scalar variable load-ը, scalar
+`LET`-ը, unary և թվաբանական գործողությունները, համեմատությունները և
+`AND`/`OR` short-circuit-ը։ Text literal-ը տեղափոխված է Փուլ 6։_
 
 - Գեներացնել `BOOL`, `REAL` և text literal-ները։ Text literal-ի բայթերը պահել
   private constant storage-ում և կազմել borrowed `%avium.text` handle։
@@ -385,6 +403,9 @@ symbol-ի `builtin` դրոշն ու canonical անունը բավարար են l
   վարքը։
 
 ### Փուլ 4․ control flow
+
+_`AND`/`OR` short-circuit-ը նախապես իրականացվել է Փուլ 3-ի հետ միասին. մնում են
+`IF`/`WHILE`/`FOR`-ը։_
 
 - `IF`/`ELSEIF`/`ELSE`-ի համար կառուցել condition, branch և merge block-եր։
 - `WHILE`-ի համար կառուցել condition, body և exit block-եր։

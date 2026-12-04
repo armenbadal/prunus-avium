@@ -13,7 +13,7 @@ _Թարմացված է 2026-12-04-ին՝ կոդի և թեստերի դեմ ստ�
 - Սիմվոլների աղյուսակը, անունների լուծումը և տիպերի ստուգումը աշխատում են. `semantic_test.cxx`-ը ծածկում է հիմնական դեպքերը։
 - `avium-runtime`-ը C17 static library է. տեքստերի, զանգվածների, I/O-ի, `NUM`/`STR`/`LEN`-ի և runtime սխալների հիմքը կա։
 - Runtime ABI-ի C/LLVM layout-ի թեստը անցնում է (`ctest -R avium.runtime.abi`)։
-- `IRCodeGen`-ի կմախքը կա. target triple/DataLayout, `RuntimeAbi`, ենթածրագրերի նախնական հայտարարում, C `main` wrapper և `verifyModule`։
+- `IRCodeGen`-ը սկզբնական հիմքի վրա ունի scalar lowering. աշխատում են target triple/DataLayout-ը, `RuntimeAbi`-ն, ենթածրագրերի նախնական հայտարարումը, C `main` wrapper-ը, `verifyModule`-ը, scalar `DIM`/`LET`/`RETURN`-ը, scalar արտահայտությունները (թվաբանություն, համեմատություններ, `AND`/`OR` short-circuit)։ Text-ը, զանգվածները, control flow-ը և կանչերը դեռ unsupported են։
 - Գրքի 1–6 գլուխները բովանդակալից են. 4–6 գլուխները հիմնականում համապատասխանում են ընթացիկ կոդին։
 
 ### Կարմիր վիճակ և հստակ թերություններ
@@ -187,7 +187,7 @@ _Կարգավիճակ (2026-12-04). Փուլը հիմնականում ավարտ
 #### ch03 — Կոմպիլյատորի կառուցվածքը
 
 - [ ] Հեռացնել `Visitor`-ի հիշատակումները կամ դարձնել «պատմական» բացատրություն։
-- [ ] Թարմացնել ներկա վիճակը. codegen-ը կմախք է, runtime-ը՝ արդեն նույն պրոյեկտում։
+- [ ] Թարմացնել ներկա վիճակը. codegen-ը մասնակի scalar իրականացում է, runtime-ը՝ արդեն նույն պրոյեկտում։
 - [ ] Ծրագրի ծառում ավելացնել `ircodegen.*`, `runtimeabi.*`, `runtime/`-ի իրական բովանդակությունը։
 
 #### ch04 — AST
@@ -286,7 +286,7 @@ M0  Կանաչ baseline
 
 1. ✅ **M0-ը.** ուղղված է `symbols_test`-ը, terminator-ի ստուգումը, `clang-format`-ը. `ctest`-ը կանաչ է։ Մնում է դատարկ ենթածրագրի regression թեստը և Release build-ը։
 2. ✅ **M1-ի առաջին կտորը.** `avium_text_copy_assign`-ը, ABI declaration-ը և runtime թեստերը կան։
-3. ✅ **M2-ի կմախքը.** `Storage`/`RValue`, entry/body/cleanup block-երը և scalar lowering-ը իրականացված են։ Հաջորդ քայլը՝ `IF`/`WHILE`/`FOR` (M3), կամ `TEXT` literal-ը (M4)։
+3. ✅ **M2-ի scalar մասը.** `Storage`/`RValue`, entry/body/cleanup block-երը և scalar lowering-ը իրականացված են։ Հաջորդ քայլը՝ `IF`/`WHILE`/`FOR` (M3), կամ `TEXT` literal-ը (M4)։
 
 ## 6. Բաց հարցեր, որոնք պետք է պատասխանել մինչև M2-ը
 
