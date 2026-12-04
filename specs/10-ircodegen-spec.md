@@ -1,11 +1,12 @@
 # LLVM IR CodeGen մոդուլի սպեցիֆիկացիա
 
-**Կարգավիճակ՝** մասնակի (scalar control flow)
+**Կարգավիճակ՝** մասնակի (scalar control flow + user calls)
 **Իրականացման կարգ՝** 10
 **Սկզբնաղբյուր՝** `src/ircodegen.hxx`, `src/ircodegen.cxx`
 **Թեստեր՝** `tests/ircodegen_test.cxx`, `tests/codegen_scalar_test.cxx`,
-`tests/codegen_controlflow_test.cxx`, `tests/codegen_execution_test.cxx`,
-`prunus.lli.scalar`, `prunus.lli.controlflow`
+`tests/codegen_controlflow_test.cxx`, `tests/codegen_calls_test.cxx`,
+`tests/codegen_execution_test.cxx`, `prunus.lli.scalar`,
+`prunus.lli.controlflow`, `prunus.lli.calls`
 **Նորմատիվ հիմք՝** [`ir-codegen-plan.md`](../ir-codegen-plan.md),
 [`06-semantic-spec.md`](06-semantic-spec.md), [`09-runtimeabi-spec.md`](09-runtimeabi-spec.md),
 [`08-runtime-spec.md`](08-runtime-spec.md)
@@ -307,7 +308,7 @@ RValue
 | `If`/`IfBranch` | condition/then/next/merge block-եր | Իրականացված (scalar) |
 | `While` | condition/body/exit block-եր | Իրականացված (scalar) |
 | `For` | begin/end/step մեկ անգամ, counter slot, `<=`/`>=` | Իրականացված (scalar) |
-| `Call` | procedure call՝ առանց արդյունքի | Նախատեսված |
+| `Call` | procedure call՝ առանց արդյունքի | Իրականացված (scalar user) |
 | `Return` | scalar return slot կամ text result, ապա cleanup | Մասնակի (scalar) |
 | `Boolean` | `i1` constant | Իրականացված |
 | `Number` | `double` constant | Իրականացված |
@@ -315,7 +316,7 @@ RValue
 | `Variable` | scalar load կամ text/array storage pointer | Մասնակի (scalar) |
 | `Unary` | `fneg`, `xor i1 true` կամ no-op | Իրականացված (scalar) |
 | `Binary` | թվաբանություն, `fcmp`/`icmp`, text compare, index accessor | Մասնակի (scalar) |
-| `Apply` | user function call կամ builtin runtime call | Նախատեսված |
+| `Apply` | user function call կամ builtin runtime call | Իրականացված (scalar user; builtin/TEXT-ը՝ հետագա) |
 | `Index` | `avium_*_array_at`; `TEXT`-ի դեպքում՝ borrowed pointer | Նախատեսված |
 
 ## 9. Կառավարման հոսքը
@@ -619,6 +620,11 @@ RValue
 
 ## 14. User subroutine-ների կանչերը
 
+_Ընթացիկ վիճակ (2026-12-04). Իրականացված են scalar `CALL`/`Apply`-ը,
+արգումենտների ձախից աջ կարգը և forward/recursive/mutual կանչերը։
+`TEXT` result ABI-ն, `TEXT`/զանգված արգումենտները և builtin-ները դեռ
+հետագա փուլերում են։_
+
 1. `CALL`-ը **ՊԱՐՏԱՎՈՐ Է** գեներացվի որպես procedure call՝ առանց
    արդյունքի օգտագործման։
 2. `REAL`/`BOOL` վերադարձնող `Apply`-ն **ՊԱՐՏԱՎՈՐ Է** օգտագործի
@@ -710,13 +716,13 @@ Codegen-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնի `Error` հետևյալ �
 | Control flow | `IF`/`WHILE`/`FOR`, nested, early return | `codegen_controlflow_test.cxx` |
 | Execution | ճյուղերի, ցիկլերի, counter-ի և early return-ի իրական արժեքներ | `codegen_execution_test.cxx` (MCJIT) |
 | `DIM` semantics | scalar reset-ը՝ ստուգված, text/array-ը՝ հետագա | `codegen_scalar_test.cxx` |
-| Calls | forward/recursive/mutual, բազմաթիվ արգումենտներ | պետք է ավելացվի |
+| Calls | forward/recursive/mutual, բազմաթիվ արգումենտներ, ձախից աջ կարգ | `codegen_calls_test.cxx`, `codegen_execution_test.cxx` (MCJIT) |
 | Text | literal, `&`, compare, copy/move, self-assignment | պետք է ավելացվի |
 | Builtins | `Print`, `Input`, `NUM`, `STR`, `LEN` | պետք է ավելացվի |
 | Arrays | բոլոր element type-երը, index, `DIM`, `LEN` | պետք է ավելացվի |
-| Negative | unsupported node, missing binding, invalid IR | `ircodegen_test.cxx` + նոր |
+| Negative | unsupported node, missing/invalid binding, invalid IR | `ircodegen_test.cxx`, `codegen_calls_test.cxx` |
 | End-to-end | `.bas → .ll → .o → runtime link → executable` | պետք է ավելացվի |
-| `lli` smoke | scalar և control-flow execution | `prunus.lli.scalar`, `prunus.lli.controlflow` |
+| `lli` smoke | scalar, control-flow և user-call execution | `prunus.lli.scalar`, `prunus.lli.controlflow`, `prunus.lli.calls` |
 | Sanitizer | text/array ownership բոլոր ուղիներով | պետք է ավելացվի |
 
 Մեծ IR snapshot-ներ **ՉՊԵՏՔ Է** օգտագործվեն. նախընտրելի են
@@ -733,13 +739,16 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 - դատարկ `Main`-ը գեներացնում է վավեր module և C `main`,
 - բոլոր ենթածրագրերը նախապես հայտարարված են,
 - scalar `DIM`/`LET`/`RETURN`-ը, scalar արտահայտությունները, `IF`-ը,
-  `WHILE`-ը և `FOR`-ը գեներացնում են վավեր IR,
+  `WHILE`-ը, `FOR`-ը, scalar `CALL`-ը և scalar user `Apply`-ը գեներացնում են
+  վավեր IR,
+- արգումենտները գնահատվում են ձախից աջ, forward/recursive/mutual կանչերը
+  աշխատում են,
 - ոչ-scalar կամ դեռ unsupported հանգույցը վերադարձնում է բացահայտ `Error`,
 - module-ը անցնում է `verifyModule`-ով,
-- MCJIT execution թեստերը ստուգում են ճյուղերի, ցիկլերի, counter-ի և early
-  return-ի իրական արժեքները,
-- `prunus.lli.scalar`-ը և `prunus.lli.controlflow`-ը `lli`-ով կատարում են
-  scalar և control-flow ծրագրեր։
+- MCJIT execution թեստերը ստուգում են ճյուղերի, ցիկլերի, counter-ի,
+  early return-ի և user call-երի իրական արժեքները,
+- `prunus.lli.scalar`-ը, `prunus.lli.controlflow`-ը և `prunus.lli.calls`-ը
+  `lli`-ով կատարում են scalar, control-flow և user-call ծրագրեր։
 
 ## 18. Ընթացիկ վիճակը և բացերը
 
@@ -767,24 +776,31 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 - scalar `IF`/`ELSEIF`/`ELSE`-ը՝ nested, դատարկ և `RETURN` պարունակող ճյուղերով,
 - scalar `WHILE`-ը՝ condition/body/exit block-երով և early return-ով,
 - scalar `FOR`-ը՝ մեկանգամյա bounds-երով, դրական/բացասական step-ով և counter slot-ով,
+- scalar `CALL`-ը՝ procedure call առանց արդյունքի,
+- scalar user `Apply`-ը՝ `REAL`/`BOOL` անմիջական արդյունքով,
+- արգումենտների ձախից աջ գնահատումը և 0–5+ scalar արգումենտները,
+- forward, recursive և mutual կանչերը՝ նախնական հայտարարումների շնորհիվ,
+- կանչերի համար բացակայող/անվավեր binding-ի, builtin-ի և
+  `TEXT`/զանգված phase-ի անվտանգ `Error`-ները,
 - unary/բինար թվաբանությունը, համեմատությունները և short-circuit-ը,
-- `prunus.lli.scalar` և `prunus.lli.controlflow` smoke թեստերը,
-- MCJIT execution թեստերը։
+- `prunus.lli.scalar`, `prunus.lli.controlflow` և `prunus.lli.calls` smoke թեստերը,
+- MCJIT execution և structural call թեստերը։
 
 Դեռ **ՆԱԽԱՏԵՍՎԱԾ** են.
 
-- user call-երը և `TEXT` result ABI-ն,
+- `TEXT` result ABI-ն և `TEXT` պարամետրերի copy/ownership-ը,
 - `TEXT` literal-ները, ownership-ը և builtin-ները,
 - զանգվածները,
 - verifier-ից բացի ownership-ի և cleanup-ի ամբողջական թեստերը։
 
 Հայտնի ներքին պայմաններ.
 
-1. `declareSubroutines`-ը և `emitMainWrapper`-ը ուղղակիորեն
-   dereference են անում `SemanticModel`-ի կապերը. դա անվտանգ է միայն
-   բաժին 2-ի նախապայմանների դեպքում։
-2. Scalar փուլում text/array storage-ը, TEXT վերադարձը և ոչ-scalar
-   արտահայտությունները վերադարձնում են բացահայտ `Error`։
+1. `emitMainWrapper`-ը և codegen-ի մյուս ուղիները հենվում են բաժին 2-ի
+   semantic նախապայմանների վրա։ Subroutine-ի և կանչի բացակայող/անվավեր
+   binding-ները վերադարձնում են `Error`, բայց մնացած ներքին մոդելի
+   անհամապատասխանությունները դեռ չեն ծածկվում լրացուցիչ վերականգնմամբ։
+2. Scalar փուլում text/array storage-ը, TEXT վերադարձը, builtin-ները և
+   ոչ-scalar արտահայտությունները վերադարձնում են բացահայտ `Error`։
 3. Codegen-ի սխալի հաղորդագրությունները ներքին տեխնիկական
    հաղորդագրություններ են և գրվում են անգլերեն։ Դրանք լեզվական
    ախտորոշում չեն. թարգմանությունը կամ օգտագործողին հարմարեցումը

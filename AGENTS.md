@@ -116,5 +116,6 @@ LLVM IR generation → runtime linking/execution.
   `specs/99-syntax.md`; scanner errors are represented as `Token::None` and
   parser/semantic errors are collected by `Diagnostics`.
 - Codegen currently supports scalar statement/expression lowering,
-  `IF`/`ELSEIF`/`ELSE`, `WHILE`, and `FOR`; calls, `TEXT`, and arrays are
-  still being implemented.
+  `IF`/`ELSEIF`/`ELSE`, `WHILE`, `FOR`, and scalar user `CALL`/`Apply`
+  (including forward, recursive, and mutual calls); `TEXT`, arrays, and
+  builtins are still being implemented.

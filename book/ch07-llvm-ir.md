@@ -475,3 +475,98 @@ Hello, world!
 Կարծում եմ, որ այս երկու օրինակներն արդեն ընդհանուր պատկերացում տվեցին այն մասին, 
 թե ինչպես է կազմակերպվում LLVM IR կոդի գեներացիան։ Հաջորդիվ կսկսեմ պլանավորել ու 
 իրականացնել վերացական շարահյուսական ծառից կոդ գեներացնելու մոդուլը։
+
+## User subroutine-ների կանչերը
+
+Երբ ծրագիրը պարունակում է մի քանի ենթածրագիր, `IRCodeGen`-ը նախ
+հայտարարում է բոլոր `llvm::Function`-ները, ապա միայն գեներացնում է նրանց
+մարմինները։ Այդ կարգը կարևոր է forward, recursive և mutual կանչերի համար.
+կանչի պահին կանչվող ֆունկցիան արդեն գոյություն ունի մոդուլում, նույնիսկ եթե
+նրա մարմինը դեռ չի գեներացվել։
+
+Ամեն user subroutine ստանում է `avium.subroutine.<SymbolId>` անուն և
+`InternalLinkage`։ `SymbolId`-ն ներքին նույնականացուցիչ է, ոչ հրատարակվող
+ABI. նույն ծրագրի նույն compiler-ով IR-ը վերարտադրելի է, բայց ID-ները
+կարող են փոխվել compiler-ի այլ տարբերակի կամ parse-ի այլ կարգի դեպքում։
+
+Օրինակ, այս ծրագիրը.
+
+```cerasus
+SUB Add(x AS REAL, y AS REAL) AS REAL
+  RETURN x + y
+END SUB
+
+SUB Main
+  DIM result AS REAL
+  LET result = Add(1, 2)
+END SUB
+```
+
+գեներացնում է հետևյալ կառուցվածքով IR (մեջբերված է իրական ելքից).
+
+```llvm
+define internal double @avium.subroutine.6(double %0, double %1) {
+entry:
+  %return.slot = alloca double, align 8
+  %y = alloca double, align 8
+  %x = alloca double, align 8
+  store double %0, ptr %x, align 8
+  store double %1, ptr %y, align 8
+  store double 0.000000e+00, ptr %return.slot, align 8
+  br label %body
+
+body:
+  %x1 = load double, ptr %x, align 8
+  %y2 = load double, ptr %y, align 8
+  %add = fadd double %x1, %y2
+  store double %add, ptr %return.slot, align 8
+  br label %cleanup
+
+cleanup:
+  %return.value = load double, ptr %return.slot, align 8
+  ret double %return.value
+}
+```
+
+`Main`-ի մարմնում `Add(1, 2)`-ը դառնում է սովորական `call`.
+
+```llvm
+%0 = call double @avium.subroutine.6(double 1.000000e+00, double 2.000000e+00)
+store double %0, ptr %result, align 8
+```
+
+`CALL`-ը գեներացվում է որպես `void` procedure call.
+
+```llvm
+call void @avium.subroutine.7()
+```
+
+իսկ `REAL`/`BOOL` վերադարձնող `Apply`-ը՝ անմիջական արժեքով։
+
+```llvm
+%value = call double @avium.subroutine.6(double %x, double %y)
+```
+
+Արգումենտները գեներացվում են ձախից աջ՝ հաջորդական ցիկլով, և միայն դրանից
+հետո է ստեղծվում `call`-ը։ Այդ կարգը չի կարելի թողնել C++-ի
+braced-init-list-ին, որովհետև այն չի երաշխավորում արգումենտների գնահատման
+հերթականությունը։
+
+Նախնական հայտարարումների շնորհիվ աշխատում են նաև.
+
+- forward կանչերը, երբ callee-ն տեքստում սահմանված է caller-ից հետո,
+- recursive կանչերը, օրինակ `Fact(n) = n * Fact(n - 1)`,
+- mutual recursion-ը, օրինակ `IsEven` ↔ `IsOdd`։
+
+Codegen-ը recursive կանչը չի inline անում. այն պարզապես ստեղծում է
+`CallInst` դեպի արդեն հայտարարված `llvm::Function`-ը։ Դրա շնորհիվ
+compiler-ի գեներացման ժամանակ անվերջ ռեկուրսիա չի առաջանում։
+
+Այս փուլում կանչերի ABI-ն սահմանափակված է scalar արժեքներով.
+`REAL → double`, `BOOL → i1`, procedure → `void`։ `TEXT`/զանգված
+պարամետրերը, `TEXT` վերադարձը և builtin-ները դեռ վերադարձնում են
+բացահայտ `Error` և կմիանան `TEXT`-ի ու զանգվածների փուլերում։
+
+Կանչերի համար գործում են `tests/codegen_calls_test.cxx`-ի structural և
+negative թեստերը, `tests/codegen_execution_test.cxx`-ի MCJIT թեստերը և
+`prunus.lli.calls` smoke թեստը։
