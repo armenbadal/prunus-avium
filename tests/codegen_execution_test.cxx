@@ -275,6 +275,30 @@ TEST_CASE("executes scalar function calls", "[codegen-execution]")
     CHECK(jit.call("Nested") == 10.0);
 }
 
+TEST_CASE("executes many arguments and copies scalars by value", "[codegen-execution]")
+{
+    Jit jit{compileFunctions(
+        "SUB Sum5(a AS REAL, b AS REAL, c AS REAL, d AS REAL, e AS REAL) AS REAL\n"
+        "RETURN a + b + c + d + e\n"
+        "END SUB\n"
+        "SUB Zero() AS REAL\n"
+        "RETURN 0\n"
+        "END SUB\n"
+        "SUB Bump(x AS REAL) AS REAL\n"
+        "LET x = x + 1\n"
+        "RETURN x\n"
+        "END SUB\n"
+        "SUB Caller() AS REAL\n"
+        "DIM x AS REAL\n"
+        "LET x = 5\n"
+        "RETURN x * 100 + Bump(x)\n"
+        "END SUB\n")};
+
+    CHECK(jit.call("Sum5", {1.0, 2.0, 3.0, 4.0, 5.0}) == 15.0);
+    CHECK(jit.call("Zero") == 0.0);
+    CHECK(jit.call("Caller") == 506.0);
+}
+
 TEST_CASE("executes procedure calls", "[codegen-execution]")
 {
     Jit jit{compileFunctions(

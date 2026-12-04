@@ -1181,6 +1181,12 @@ Codegen-ում մնում է միայն LLVM-ի վերջնական `call->getTyp
 
 ##### Քայլ 4. Ձախից աջ կարգ և բազմաթիվ արգումենտներ
 
+_Կարգավիճակ (2026-12-04). `First`/`Second`/`Third`/`Combine` structural
+թեստը հաստատում է ձախից աջ կարգը, `CALL`/`Apply`-ը ծածկված են 5
+արգումենտով, `AND`/`OR` աջ օպերանդի `Apply`-ը մնում է guarded block-ում։
+Execution թեստերը ստուգում են 5 արգումենտ, 0 արգումենտ և scalar-ի
+արժեքով փոխանցումը (`Bump`/`Caller`՝ 506)։_
+
 Տևողությունը՝ ~0.5 օր։
 
 - Structural թեստ՝ `LET result = Combine(First(1), Second(2), Third(3))`։

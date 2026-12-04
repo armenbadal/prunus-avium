@@ -3,9 +3,11 @@
 #include "test_ast.hxx"
 #include "test_codegen.hxx"
 
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 using namespace avium;
 using namespace avium::test;
@@ -171,6 +173,113 @@ TEST_CASE("Apply orders nested calls left to right", "[codegen-calls]")
     REQUIRE(calls.size() == 2);
     CHECK(calls[0]->getCalledFunction() == mul);
     CHECK(calls[1]->getCalledFunction() == add);
+}
+
+TEST_CASE("Apply evaluates argument calls left to right", "[codegen-calls]")
+{
+    auto compiled = compileSource(
+        "SUB First(x AS REAL) AS REAL\n"
+        "RETURN x\n"
+        "END SUB\n"
+        "SUB Second(x AS REAL) AS REAL\n"
+        "RETURN x\n"
+        "END SUB\n"
+        "SUB Third(x AS REAL) AS REAL\n"
+        "RETURN x\n"
+        "END SUB\n"
+        "SUB Combine(a AS REAL, b AS REAL, c AS REAL) AS REAL\n"
+        "RETURN a + b + c\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "DIM result AS REAL\n"
+        "LET result = Combine(First(1), Second(2), Third(3))\n"
+        "END SUB\n");
+
+    const auto* main = mainFunction(compiled);
+    const auto* body = &*std::next(main->begin());
+    const auto order = callOrderIn(*body);
+    REQUIRE(order.size() == 4);
+    CHECK(order[0] == subroutineFunction(compiled, "First")->getName().str());
+    CHECK(order[1] == subroutineFunction(compiled, "Second")->getName().str());
+    CHECK(order[2] == subroutineFunction(compiled, "Third")->getName().str());
+    CHECK(order[3] == subroutineFunction(compiled, "Combine")->getName().str());
+}
+
+TEST_CASE("CALL and Apply support five scalar arguments", "[codegen-calls]")
+{
+    auto compiled = compileSource(
+        "SUB Sink(a AS REAL, b AS REAL, c AS REAL, d AS REAL, e AS REAL)\n"
+        "END SUB\n"
+        "SUB Sum5(a AS REAL, b AS REAL, c AS REAL, d AS REAL, e AS REAL) AS REAL\n"
+        "RETURN a + b + c + d + e\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "DIM total AS REAL\n"
+        "CALL Sink 1, 2, 3, 4, 5\n"
+        "LET total = Sum5(1, 2, 3, 4, 5)\n"
+        "END SUB\n");
+
+    const auto* main = mainFunction(compiled);
+    const auto* sink = firstCallTo(*main, *subroutineFunction(compiled, "Sink"));
+    const auto* sum = firstCallTo(*main, *subroutineFunction(compiled, "Sum5"));
+    REQUIRE(sink != nullptr);
+    REQUIRE(sum != nullptr);
+    CHECK(sink->arg_size() == 5);
+    CHECK(sum->arg_size() == 5);
+}
+
+TEST_CASE("Apply in the right operand of AND stays guarded", "[codegen-calls]")
+{
+    auto compiled = compileSource(
+        "SUB Guard() AS BOOL\n"
+        "RETURN TRUE\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "DIM flag AS BOOL\n"
+        "LET flag = FALSE AND Guard()\n"
+        "END SUB\n");
+
+    const auto* guard = subroutineFunction(compiled, "Guard");
+    const auto* main = mainFunction(compiled);
+    const auto* call = firstCallTo(*main, *guard);
+    REQUIRE(call != nullptr);
+
+    const auto* block = call->getParent();
+    REQUIRE(block != nullptr);
+    CHECK(block != &main->getEntryBlock());
+    const auto* predecessor = block->getSinglePredecessor();
+    REQUIRE(predecessor != nullptr);
+    const auto* branch = llvm::dyn_cast<llvm::CondBrInst>(predecessor->getTerminator());
+    REQUIRE(branch != nullptr);
+    CHECK(branch->getSuccessor(0) == block);
+    CHECK(branch->getSuccessor(1) != block);
+}
+
+TEST_CASE("Apply in the right operand of OR stays guarded", "[codegen-calls]")
+{
+    auto compiled = compileSource(
+        "SUB Guard() AS BOOL\n"
+        "RETURN TRUE\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "DIM flag AS BOOL\n"
+        "LET flag = TRUE OR Guard()\n"
+        "END SUB\n");
+
+    const auto* guard = subroutineFunction(compiled, "Guard");
+    const auto* main = mainFunction(compiled);
+    const auto* call = firstCallTo(*main, *guard);
+    REQUIRE(call != nullptr);
+
+    const auto* block = call->getParent();
+    REQUIRE(block != nullptr);
+    CHECK(block != &main->getEntryBlock());
+    const auto* predecessor = block->getSinglePredecessor();
+    REQUIRE(predecessor != nullptr);
+    const auto* branch = llvm::dyn_cast<llvm::CondBrInst>(predecessor->getTerminator());
+    REQUIRE(branch != nullptr);
+    CHECK(branch->getSuccessor(0) != block);
+    CHECK(branch->getSuccessor(1) == block);
 }
 
 TEST_CASE("subroutine declaration reports a missing binding", "[codegen-calls]")

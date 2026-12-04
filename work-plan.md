@@ -124,7 +124,7 @@ forward/recursive/mutual execution-ը և բացասական դեպքերի ամ�
 - [x] `FOR`՝ begin/end/step-ը մեկ անգամ հաշվարկել, counter-ը՝ slot-ում, դրական/բացասական քայլի `<=`/`>=`։
 - [x] `CALL`՝ procedure կանչ, առանց արդյունքի։
 - [x] `Apply`՝ user function կանչ, `REAL`/`BOOL` անմիջական արդյունքով։
-- [ ] Արգումենտների ձախից աջ հաշվարկ և բազմաթիվ scalar արգումենտներ։
+- [x] Արգումենտների ձախից աջ հաշվարկ և բազմաթիվ scalar արգումենտներ։
 - [x] Scalar պարամետրերի փոխանցում արժեքով և scalar return value։
 - [ ] Forward, recursive և mutual calls՝ արդեն իսկ նախնական հայտարարումների հիմքի վրա։
 - [ ] Կանչերի սխալների և բացակայող binding-ների անվտանգ մշակում՝ `Error`-ով, առանց crash-ի։
