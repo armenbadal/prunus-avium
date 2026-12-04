@@ -963,6 +963,12 @@ baseline-ը չկոտրվի մինչև `CALL`-ի lowering-ը. այն կգրանց
 
 ##### Քայլ 1. Ընդհանուր callee-resolver և արգումենտների emitter
 
+_Կարգավիճակ (2026-12-04). Իրականացված են `Callee`/`CalleeKind`, `resolveCallee`,
+`emitArguments`, `validSymbolId` և `declareSubroutines`/`storeParameters`
+hardening-ը։ `CALL`/`Apply`-ը դեռ միացված չեն, ուստի resolver-ը կսպառվի
+Քայլ 2–3-ում։ Բացասական թեստերը ծածկում են subroutine-ի և պարամետրի
+բացակայող binding-ը ու անվավեր `SymbolId`-ն։_
+
 Տևողությունը՝ ~1 օր։
 
 `src/ircodegen.hxx`-ում ավելացնել ներքին տիպեր/հայտարարություններ.

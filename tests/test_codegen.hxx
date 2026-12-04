@@ -67,6 +67,14 @@ inline const llvm::Function* mainFunction(const Compiled& compiled)
     return compiled.module->getFunction("avium.subroutine." + std::to_string(*entryPoint));
 }
 
+inline Subroutine* findSubroutine(Program& program, std::string_view name)
+{
+    for( const auto& subroutine : program._subroutines )
+        if( subroutine->_name == name )
+            return subroutine.get();
+    return nullptr;
+}
+
 inline const llvm::Function* subroutineFunction(const Compiled& compiled, std::string_view name)
 {
     const auto symbol = compiled.symbols.lookupSubroutine(name);

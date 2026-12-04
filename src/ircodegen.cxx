@@ -59,7 +59,10 @@ std::expected<std::unique_ptr<llvm::Module>, Error> IRCodeGen::generate()
         return std::unexpected(std::move(result.error()));
     _runtime = std::make_unique<RuntimeAbi>(*_module);
 
-    declareSubroutines();
+    if( auto result = declareSubroutines(); !result ) {
+        _builder.ClearInsertionPoint();
+        return std::unexpected(std::move(result.error()));
+    }
     if( auto result = emitSubroutines(); !result ) {
         _builder.ClearInsertionPoint();
         return std::unexpected(std::move(result.error()));
@@ -102,15 +105,24 @@ std::expected<void, Error> IRCodeGen::configureTarget()
     return {};
 }
 
-void IRCodeGen::declareSubroutines()
+std::expected<void, Error> IRCodeGen::declareSubroutines()
 {
     for( const auto& subroutine : _program._subroutines ) {
-        const auto& subroutineSymbol = *_symbols.subroutine(*_model.symbol(subroutine->id()));
-        const auto functionType = createFunctionType(subroutineSymbol.signature);
+        const auto symbolId = _model.symbol(subroutine->id());
+        if( !symbolId || !validSymbolId(*symbolId) )
+            return std::unexpected(Error{subroutine->line, "IR code generation requires a valid subroutine symbol"});
+        const auto* subroutineSymbol = _symbols.subroutine(*symbolId);
+        if( subroutineSymbol == nullptr )
+            return std::unexpected(Error{subroutine->line, "IR code generation requires a subroutine symbol"});
+        if( _functions.contains(*symbolId) )
+            return std::unexpected(Error{subroutine->line, "IR code generation encountered a duplicate subroutine symbol"});
+
+        const auto functionType = createFunctionType(subroutineSymbol->signature);
         auto* function = llvm::Function::Create(functionType, llvm::Function::InternalLinkage,
-            subroutineName(subroutineSymbol.id), *_module);
-        _functions.emplace(subroutineSymbol.id, function);
+            subroutineName(*symbolId), *_module);
+        _functions.emplace(*symbolId, function);
     }
+    return {};
 }
 
 std::expected<void, Error> IRCodeGen::emitSubroutines()
@@ -735,6 +747,8 @@ std::expected<void, Error> IRCodeGen::declareStorage(const Node& node, SymbolId 
 {
     if( _frame->storage.contains(symbol) )
         return {};
+    if( !validSymbolId(symbol) )
+        return std::unexpected(Error{node.line, "IR code generation requires a valid variable symbol"});
     const auto* variable = _symbols.variable(symbol);
     if( variable == nullptr )
         return std::unexpected(Error{node.line, "IR code generation requires a variable symbol"});
@@ -752,18 +766,24 @@ std::expected<void, Error> IRCodeGen::declareStorage(const Node& node, SymbolId 
 // Scalar պարամետրերը պահվում են entry-ում՝ ըստ ֆունկցիայի արգումենտների։
 std::expected<void, Error> IRCodeGen::storeParameters(const Subroutine& subroutine)
 {
-    auto argument = _frame->function->arg_begin();
-    for( const auto& parameter : subroutine._parameters ) {
-        const auto symbolId = _model.symbol(parameter->id());
-        if( !symbolId )
-            return std::unexpected(Error{parameter->line, "IR code generation requires a parameter symbol"});
+    if( subroutine._parameters.size() != _frame->function->arg_size() )
+        return std::unexpected(Error{subroutine.line, "IR code generation requires a matching number of parameters"});
+
+    for( std::size_t i = 0; i < subroutine._parameters.size(); ++i ) {
+        const auto& parameter = *subroutine._parameters[i];
+        const auto symbolId = _model.symbol(parameter.id());
+        if( !symbolId || !validSymbolId(*symbolId) )
+            return std::unexpected(Error{parameter.line, "IR code generation requires a valid parameter symbol"});
         auto storage = _frame->storage.find(*symbolId);
         if( storage == _frame->storage.end() )
-            return std::unexpected(Error{parameter->line, "IR code generation requires parameter storage"});
-        if( argument == _frame->function->arg_end() )
-            return std::unexpected(Error{parameter->line, "IR code generation requires a matching parameter"});
-        _builder.CreateStore(&*argument, storage->second.slot);
-        ++argument;
+            return std::unexpected(Error{parameter.line, "IR code generation requires parameter storage"});
+        if( storage->second.type == nullptr || storage->second.type->isArray() || storage->second.type->base()._name == ScalarType::Name::Text )
+            return std::unexpected(Error{parameter.line, "IR code generation supports only scalar parameters in this phase"});
+
+        auto* argument = _frame->function->getArg(static_cast<unsigned>(i));
+        if( argument->getType() != fromCerasusType(storage->second.type->base()) )
+            return std::unexpected(Error{parameter.line, "IR code generation requires a matching parameter type"});
+        _builder.CreateStore(argument, storage->second.slot);
     }
     return {};
 }
@@ -800,6 +820,74 @@ IRCodeGen::Storage* IRCodeGen::storage(SymbolId symbol)
 {
     const auto entry = _frame->storage.find(symbol);
     return entry == _frame->storage.end() ? nullptr : &entry->second;
+}
+
+// Անվավեր ID-ն SymbolTable-ում exception է առաջացնում, ուստի այն նախապես մերժվում է։
+bool IRCodeGen::validSymbolId(SymbolId symbol) const
+{
+    return symbol != UnknownSymbol && symbol <= _symbols.size();
+}
+
+// Կանչվողը որոշվում է միայն SemanticModel-ի SymbolId-ով, ոչ անունով։
+std::expected<IRCodeGen::Callee, Error> IRCodeGen::resolveCallee(const Node& node, std::string_view name, CalleeKind kind) const
+{
+    const auto symbolId = _model.symbol(node.id());
+    if( !symbolId || !validSymbolId(*symbolId) )
+        return std::unexpected(Error{node.line, "IR code generation requires a valid callee binding for '" + std::string{name} + "'"});
+
+    const auto* symbol = _symbols.subroutine(*symbolId);
+    if( symbol == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires a subroutine callee for '" + std::string{name} + "'"});
+    if( symbol->builtin )
+        return std::unexpected(Error{node.line, "IR code generation does not implement built-in subroutine calls yet"});
+
+    const auto function = _functions.find(*symbolId);
+    if( function == _functions.end() )
+        return std::unexpected(Error{node.line, "IR code generation did not declare the callee function for '" + std::string{name} + "'"});
+
+    const auto returnsValue = symbol->signature.returnType != nullptr;
+    if( kind == CalleeKind::Procedure && returnsValue )
+        return std::unexpected(Error{node.line, "IR code generation requires a procedure callee"});
+    if( kind == CalleeKind::Function && !returnsValue )
+        return std::unexpected(Error{node.line, "IR code generation requires a function callee"});
+    if( returnsValue && symbol->signature.returnType->_name == ScalarType::Name::Text )
+        return std::unexpected(Error{node.line, "IR code generation does not support TEXT-returning calls yet"});
+
+    for( const auto* parameter : symbol->signature.parameters ) {
+        if( parameter == nullptr )
+            return std::unexpected(Error{node.line, "IR code generation requires complete callee parameters"});
+        if( parameter->isArray() || parameter->base()._name == ScalarType::Name::Text )
+            return std::unexpected(Error{node.line, "IR code generation supports only scalar call parameters in this phase"});
+    }
+
+    if( function->second->getFunctionType() != createFunctionType(symbol->signature) )
+        return std::unexpected(Error{node.line, "IR code generation found a mismatched callee signature"});
+
+    return Callee{function->second, symbol};
+}
+
+// Արգումենտները գնահատվում են ցիկլով՝ ձախից աջ, իսկ call-ը ստեղծվում է ավելի ուշ։
+std::expected<std::vector<llvm::Value*>, Error> IRCodeGen::emitArguments(const Node& node, const std::vector<Expression::Ptr>& arguments, const SubroutineSymbol& symbol)
+{
+    const auto& parameters = symbol.signature.parameters;
+    if( arguments.size() != parameters.size() )
+        return std::unexpected(Error{node.line, "IR code generation requires a matching number of call arguments"});
+
+    std::vector<llvm::Value*> values;
+    values.reserve(parameters.size());
+    for( std::size_t i = 0; i < parameters.size(); ++i ) {
+        const auto* parameter = parameters[i];
+        if( parameter == nullptr )
+            return std::unexpected(Error{node.line, "IR code generation requires complete call parameters"});
+
+        auto value = emit(*arguments[i]);
+        if( !value )
+            return std::unexpected(std::move(value.error()));
+        if( !value->isScalar() || !(*value->type == *parameter) )
+            return std::unexpected(Error{arguments[i]->line, "IR code generation requires a matching scalar call argument"});
+        values.push_back(value->value);
+    }
+    return values;
 }
 
 // Scalar default-ները կենտրոնացված են այստեղ. TEXT/Array-ը կմիանան 4/5 փուլերում։
