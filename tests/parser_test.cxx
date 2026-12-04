@@ -237,6 +237,40 @@ TEST_CASE("Parser omits declarations without a type", "[parser]")
     CHECK(main->_body->_items.empty());
 }
 
+TEST_CASE("Parser accepts moderately nested expressions", "[parser]")
+{
+    const std::string open(100, '(');
+    const std::string close(100, ')');
+    const auto result = parse("SUB Main\nDIM x AS REAL\nLET x = " + open + "1" + close + "\nEND SUB\n");
+
+    CHECK(result.diagnostics.count() == 0);
+}
+
+TEST_CASE("Parser reports excessive nesting without crashing", "[parser]")
+{
+    const std::string open(5000, '(');
+    const std::string close(5000, ')');
+    const auto result = parse("SUB Main\nDIM x AS REAL\nLET x = " + open + "1" + close + "\nEND SUB\n");
+
+    CHECK(result.diagnostics.count() > 0);
+    REQUIRE(result.program->_subroutines.size() == 1);
+}
+
+TEST_CASE("Parser explains NOT outside its allowed position", "[parser]")
+{
+    const auto result = parse("SUB Main\nDIM x AS REAL\nLET x = 1 + NOT x\nEND SUB\n");
+
+    REQUIRE(result.diagnostics.count() == 1);
+    CHECK(std::get<1>(result.diagnostics.errors().front()).find("'NOT' օպերատորը") != std::string::npos);
+}
+
+TEST_CASE("Parser reports a statement outside SUB once", "[parser]")
+{
+    const auto result = parse("DIM x AS REAL\n");
+
+    CHECK(result.diagnostics.count() == 1);
+}
+
 TEST_CASE("All bundled examples follow the Cerasus grammar", "[parser][examples]")
 {
     const auto examples = std::filesystem::path{AVIUM_SOURCE_DIR} / "examples";

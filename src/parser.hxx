@@ -56,10 +56,15 @@ private:
     void parseNewLines();
     void parseBlockEnd(Token keyword);
     void synchronize(const std::set<Token>& stops, std::string_view message);
+    bool enterNesting();
+    void leaveNesting();
+
+    static constexpr std::size_t MaxNesting = 256;
 
     Scanner& _scanner;
     Diagnostics& _diagnostics;
     Lexeme _lookahead;
+    std::size_t _nesting{0};
 };
 
 } // namespace avium

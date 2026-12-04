@@ -130,7 +130,9 @@ struct formatter<avium::Lexeme> : formatter<string_view> {
                 value = "ֆայլի ավարտ";
                 break;
             case avium::Token::None:
-                value = std::format("անհայտ նիշ '{}'", lexeme.value);
+                value = lexeme.value.size() == 1
+                    ? std::format("անհայտ նիշ '{}'", lexeme.value)
+                    : std::format("թերի լեքսեմ '{}'", lexeme.value);
                 break;
             case avium::Token::RealLit:
             case avium::Token::TextLit:

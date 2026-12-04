@@ -119,6 +119,21 @@ void Parser::synchronize(const std::set<Token>& stops, std::string_view message)
         advance();
 }
 
+bool Parser::enterNesting()
+{
+    if( _nesting == MaxNesting ) {
+        _diagnostics.mark(_lookahead.line, "Կառուցվածքը չափազանց խորն է։");
+        return false;
+    }
+    ++_nesting;
+    return true;
+}
+
+void Parser::leaveNesting()
+{
+    --_nesting;
+}
+
 Program::Ptr Parser::parse()
 {
     return parseProgram();
@@ -134,9 +149,10 @@ Program::Ptr Parser::parseProgram()
     std::vector<Subroutine::Ptr> subroutines;
     while( !_lookahead.is(Token::Eof) ) {
         synchronize(subroutineSync, std::format("Սպասվում է 'SUB', բայց հանդիպել է {}։", _lookahead));
-        if( _lookahead.is(Token::Subroutine) )
+        if( _lookahead.is(Token::Subroutine) ) {
             subroutines.push_back(parseSubroutine());
-        parseNewLines();
+            parseNewLines();
+        }
     }
 
     return node<Program>(std::move(subroutines), line);
@@ -212,6 +228,8 @@ ScalarType::Ptr Parser::parseType()
 Sequence::Ptr Parser::parseSequence()
 {
     const auto line = _lookahead.line;
+    if( !enterNesting() )
+        return node<Sequence>(std::vector<Statement::Ptr>{}, line);
     parseNewLines();
     std::vector<Statement::Ptr> statements;
 
@@ -227,6 +245,7 @@ Sequence::Ptr Parser::parseSequence()
             parseNewLines();
         }
     }
+    leaveNesting();
     return node<Sequence>(std::move(statements), line);
 }
 
@@ -394,7 +413,11 @@ std::vector<Expression::Ptr> Parser::parseExpressionList()
 
 Expression::Ptr Parser::parseExpression()
 {
-    return parseDisjunction();
+    if( !enterNesting() )
+        return node<Number>(0.0, _lookahead.line);
+    auto result = parseDisjunction();
+    leaveNesting();
+    return result;
 }
 
 Expression::Ptr Parser::parseDisjunction()
@@ -424,7 +447,11 @@ Expression::Ptr Parser::parseNegation()
     if( _lookahead.is(Token::Not) ) {
         const auto line = _lookahead.line;
         match(Token::Not);
-        return node<Unary>(Operation::Not, parseNegation(), line);
+        if( !enterNesting() )
+            return node<Number>(0.0, line);
+        auto operand = parseNegation();
+        leaveNesting();
+        return node<Unary>(Operation::Not, std::move(operand), line);
     }
     return parseEquality();
 }
@@ -483,7 +510,11 @@ Expression::Ptr Parser::parsePower()
     if( _lookahead.is(Token::Pow) ) {
         const auto line = _lookahead.line;
         match(Token::Pow);
-        result = node<Binary>(Operation::Pow, std::move(result), parsePower(), line);
+        if( !enterNesting() )
+            return node<Binary>(Operation::Pow, std::move(result), node<Number>(0.0, line), line);
+        auto exponent = parsePower();
+        leaveNesting();
+        result = node<Binary>(Operation::Pow, std::move(result), std::move(exponent), line);
     }
     return result;
 }
@@ -517,6 +548,12 @@ Expression::Ptr Parser::parseSubscript()
 
 Expression::Ptr Parser::parseFactor()
 {
+    if( _lookahead.is(Token::Not) ) {
+        _diagnostics.mark(_lookahead.line, "'NOT' օպերատորը թույլատրված է միայն արտահայտության սկզբում կամ փակագծում։");
+        advance();
+        return parseNegation();
+    }
+
     if( !firstExpression.contains(_lookahead.kind) ) {
         _diagnostics.mark(_lookahead.line, std::format("Սպասվում է արտահայտություն, բայց հանդիպել է {}։", _lookahead));
         while( !expressionSync.contains(_lookahead.kind) )

@@ -2,6 +2,8 @@
 
 _Կազմված է 2026-11-26-ին՝ `src/`, `tests/`, `runtime/`, `specs/`, `book/` և `examples/` ամբողջական վերանայումից հետո։_
 
+_Թարմացված է 2026-12-04-ին՝ կոդի և թեստերի դեմ ստուգումից հետո. `cmake --build build`-ը և `ctest`-ը (7/7) անցնում են, `clang-format --dry-run --Werror`-ը՝ առանց խախտման։ Գրքի և specs-ի կետերը այս անգամ չեն ստուգվել։_
+
 ## 1. Ընթացիկ վիճակը
 
 ### Արդեն աշխատում է
@@ -16,10 +18,10 @@ _Կազմված է 2026-11-26-ին՝ `src/`, `tests/`, `runtime/`, `specs/`, `bo
 
 ### Կարմիր վիճակ և հստակ թերություններ
 
-1. **Թեստային build-ը կոտրված է.** `tests/symbols_test.cxx`-ը դեռ օգտագործում է `SymbolTable::declareVariable(name, type)` հին API-ն, մինչդեռ `src/symbols.hxx`-ում այժմ ընդունվում է `VariableSymbol`։ `cmake --build build`-ը կանգ է առնում այս ֆայլի 8 սխալների վրա։ Ամբողջ `ctest`-ը չի գործարկվում։
-2. **Դատարկ `Main`-ը crash է անում։** `src/ircodegen.cxx:147`-ում `_builder.GetInsertBlock()->getTerminator()`-ը Debug build-ում LLVM assertion է առաջացնում դատարկ basic block-ի համար։ Սա նաև կոտրում է `ircodegen_test.cxx`-ի առաջին երկու թեստերը։
-3. **Կոդի գեներացիան դեռ միայն կմախք է.** `src/ircodegen.cxx`-ում `Dim`, `Let`, `If`, `While`, `For`, `Call`, `Return`, `Apply`, `Binary`, `Unary`, `Variable`, `Text`, `Number`, `Boolean` բոլորը վերադարձնում են «unsupported AST node»։
-4. **`clang-format`-ը չի անցնում.** `src/nameanalysis.cxx`-ում կան 4 խախտում (`56`, `58`, `64`, `199` տողեր)։
+1. ✅ **(լուծված)** Թեստային build-ը կոտրված էր `tests/symbols_test.cxx`-ի պատճառով. այժմ օգտագործում է `VariableSymbol`-ով API-ն, build-ը անցնում է։
+2. ✅ **(լուծված)** Դատարկ `Main`-ի crash-ը. terminator-ի ստուգումը `ircodegen.cxx:716`-ում անվտանգ է (`block->empty() || ...`)։
+3. ⚠️ **(մասամբ լուծված)** Կոդի գեներացիան այժմ ունի scalar lowering. իրականացված են `Dim`, `Let`, `Return`, `Number`, `Boolean`, `Variable`, `Unary`, `Binary` (ներառյալ `\`, `MOD`, `^`, համեմատություններ և `AND`/`OR` short-circuit-ով)։ Դեռ «unsupported» են `If`, `While`, `For`, `Call`, `Apply`, `Text`։
+4. ✅ **(լուծված)** `clang-format`-ի խախտումները չկան, ստուգումը անցնում է։
 5. **Փաստաթղթերը հետ են մնացել կոդից.**
    - `book/ch07-llvm-ir.md`-ը ավարտվում է «հաջորդիվ կսկսեմ պլանավորել ու իրականացնել» արտահայտությամբ. բուն `IRCodeGen`-ը չի նկարագրվում։
    - `book/ch08-running.md`-ը և `book/ch09-projects.md`-ը դատարկ են (միայն վերնագիր)։
@@ -57,8 +59,8 @@ _Կազմված է 2026-11-26-ին՝ `src/`, `tests/`, `runtime/`, `specs/`, `bo
 - [x] `tests/symbols_test.cxx`-ը տեղափոխել նոր API-ի. `symbols.declareVariable(VariableSymbol{"value", realType})`։
 - [x] `IRCodeGen::emit(Subroutine&)`-ում terminator-ի ստուգումը դարձնել անվտանգ.
       `block->empty() || !block->back().isTerminator()`։
-- [x] Ավելացնել regression թեստ դատարկ `Main`-ի և դատարկ ենթածրագրի համար (Debug և Release)։
-      _Առկա `ircodegen_test.cxx`-ի դատարկ `Main`-ի թեստն այժմ անցնում է։_
+- [ ] Ավելացնել regression թեստ դատարկ `Main`-ի և դատարկ ենթածրագրի համար (Debug և Release)։
+      _Առկա `ircodegen_test.cxx`-ի դատարկ `Main`-ի թեստն անցնում է (Debug build)։ Դատարկ ենթածրագրի առանձին թեստ և Release build-ի ստուգում դեռ չկան։_
 - [x] `clang-format -i src/nameanalysis.cxx` և ստուգել ամբողջ `src/`, `tests/`, `runtime/`-ը։
 - [x] `parser_test.cxx`-ում հեռացնել `count == 21` կոշտ ստուգումը. հաշվել դինամիկ կամ ստուգել expected ցանկով։
 - [x] Վերակազմել `build/`-ը մաքուր վիճակից և գործարկել `ctest --output-on-failure`։
@@ -82,25 +84,30 @@ _Կազմված է 2026-11-26-ին՝ `src/`, `tests/`, `runtime/`, `specs/`, `bo
 - [x] Ստուգել և ամրագրել՝ truncation-ից հետո զրոյական/բացասական չափը, index-ի ամբողջությունը, overflow-ը, `TEXT`-ի դատարկ արժեքը, self-assignment-ը, `avium_text_create`-ի `NULL data`-ն։
 - [x] Որոշել `avium_print_real`/`avium_print_bool`-ի ճակատագիրը՝ օգտագործել ապագա overload-ի համար, թե հանել public ABI-ից։
       _Ժամանակավորապես պահվում են որպես ապագա `Print` overload-ի հնարավորություն. ընթացիկ codegen-ը դրանք չի կանչում։_
-- [x] Runtime-ը գործարկել ASan/LSan-ով (CMake option, օրինակ `AVIUM_SANITIZE=address,undefined`)։
+- [ ] Runtime-ը գործարկել ASan/LSan-ով (CMake option, օրինակ `AVIUM_SANITIZE=address,undefined`)։
+      _CMake option-ը կա (`AVIUM_SANITIZE`), բայց sanitizer-ով build-ը այս վերանայման ժամանակ չի գործարկվել։_
 
 ### M2. Codegen-ի հիմքը և scalar արտահայտությունները
 
 Սա `ir-codegen-plan.md`-ի Փուլ 2–3-ն է, բայց ավելի կոնկրետ՝
 
-- [ ] `IRCodeGen`-ում ավելացնել `FunctionFrame`/`Storage`.
-      `SymbolId -> Storage{llvm::AllocaInst*, const Type*, VariableStorage, bool destroy}`։
-- [ ] `Subroutine`-ի համար ստեղծել `entry` և `body` block-եր, `cleanup` block, return slot։
-      Բոլոր `alloca`-ները՝ entry block-ում. parameter-ների պատճենումը՝ entry-ում։
-- [ ] Սահմանել `RValue`/`Value` ներկայացում՝ scalar, text (storage pointer + owned), array (descriptor pointer)։
-- [ ] Լրացնել default արժեքները՝ `REAL 0.0`, `BOOL false`, `TEXT` դատարկ borrowed, array `null`։
-- [ ] Իրականացնել `Number`, `Boolean`, `Variable`, `Unary`, `Binary` (առանց `Index`/`Conc`), `Let` scalar-ների համար։
-- [ ] `AND`/`OR`-ը՝ կարճ հաշվարկման branch + PHI, ոչ `select`։
-- [ ] `\`-ը՝ `fdiv` + `llvm.trunc`; `MOD`-ը՝ `frem`; `^`-ը՝ `llvm.pow.f64`։
-- [ ] `RETURN`-ը՝ return slot + cleanup block. Բոլոր ճյուղերը՝ cleanup-ով։
-- [ ] Թեստեր՝ scalar LET, բոլոր թվաբանական/համեմատական/տրամաբանական գործողությունները, short-circuit, early return, `verifyModule`։
+_Կարգավիճակ (2026-12-04). Փուլը հիմնականում ավարտված է. `codegen_scalar_test.cxx`-ը (16 թեստ) և `prunus.lli.scalar` smoke թեստը անցնում են։ Շեղում. ներկա կոդում `FunctionFrame`-ի փոխարեն օգտագործվում է `_frame` անունով, իսկ `Storage`-ը՝ `IRCodeGen::Storage` struct-ով։_
 
-**Ընդունման չափանիշ.** `SUB Main`-ից բացի, scalar-only ծրագրերը (օրինակ՝ `case01`-ի առանց `Print` տարբերակը) գեներացնում են վավեր IR, և `lli`-ն կատարում է դրանք առանց runtime կանչերի։
+- [x] `IRCodeGen`-ում ավելացնել `FunctionFrame`/`Storage`.
+      `SymbolId -> Storage{...}` քարտեզ և `_frame` (`ircodegen.hxx`)։
+- [x] `Subroutine`-ի համար ստեղծել `entry` և `body` block-եր, `cleanup` block, return slot։
+      Բոլոր `alloca`-ները՝ entry block-ում. parameter-ների պատճենումը՝ entry-ում (`storeParameters`)։
+- [x] Սահմանել `RValue`/`Value` ներկայացում՝ scalar, text (storage pointer + owned), array (descriptor pointer)։
+      `RValue` ունի `scalar`, `text`, `array` ֆաբրիկներ։ Text/array-ի lowering-ը դեռ չկա (M4, M5)։
+- [x] Լրացնել default արժեքները՝ `REAL 0.0`, `BOOL false`, `TEXT` դատարկ borrowed, array `null`։
+      `defaultValue`/`storeDefault`։ Հիմնականում scalar-ի համար, TEXT/array-ը դեռ չեն ծածկված։
+- [x] Իրականացնել `Number`, `Boolean`, `Variable`, `Unary`, `Binary` (առանց `Index`/`Conc`), `Let` scalar-ների համար։
+- [x] `AND`/`OR`-ը՝ կարճ հաշվարկման branch + PHI, ոչ `select`։ (`emitLogical`)
+- [x] `\`-ը՝ `fdiv` + `llvm.trunc`; `MOD`-ը՝ `frem`; `^`-ը՝ `llvm.pow.f64`։
+- [x] `RETURN`-ը՝ return slot + cleanup block. _Բոլոր ճյուղերը cleanup-ով կլինեն M3-ում, երբ ավելանան `IF`/`WHILE`/`FOR`։_
+- [x] Թեստեր՝ scalar LET, բոլոր թվաբանական/համեմատական/տրամաբանական գործողությունները, short-circuit, early return, `verifyModule`։
+
+**Ընդունման չափանիշ.** `SUB Main`-ից բացի, scalar-only ծրագրերը գեներացնում են վավեր IR, և `lli`-ն կատարում է դրանք առանց runtime կանչերի։ _Ձեռք է բերված `scalar_smoke.bas`-ի `lli` թեստով (`prunus.lli.scalar`)։ `case01`-ը դեռ չի ստուգվել որպես ամբողջություն։_
 
 ### M3. Control flow և user subroutine-ներ
 
@@ -277,9 +284,9 @@ M0  Կանաչ baseline
 
 ## 5. Առաջին երեք կոնկրետ քայլերը
 
-1. **M0-ը մեկ նստաշրջանում.** ուղղել `symbols_test`, terminator-ի assertion-ը, `clang-format`-ը, ավելացնել դատարկ `Main`-ի regression թեստ և հասնել կանաչ `ctest`-ի։
-2. **M1-ի առաջին կտորը.** ավելացնել `avium_text_copy_assign`-ը, նրա ABI declaration-ը և runtime թեստը. սա անմիջապես կհեշտացնի text assignment-ի codegen-ը և self-assignment-ի եզրը։
-3. **M2-ի կմախքը.** ներմուծել `FunctionFrame`/`Storage`/`RValue`, entry/body/cleanup block-երը և scalar `Number`/`Boolean`/`Variable`/`Let`/`Binary`-ն. Առաջին թիրախը՝ `SUB Main` + `DIM x AS REAL` + `LET x = 1 + 2 * 3` ծրագրի վավեր IR։
+1. ✅ **M0-ը.** ուղղված է `symbols_test`-ը, terminator-ի ստուգումը, `clang-format`-ը. `ctest`-ը կանաչ է։ Մնում է դատարկ ենթածրագրի regression թեստը և Release build-ը։
+2. ✅ **M1-ի առաջին կտորը.** `avium_text_copy_assign`-ը, ABI declaration-ը և runtime թեստերը կան։
+3. ✅ **M2-ի կմախքը.** `Storage`/`RValue`, entry/body/cleanup block-երը և scalar lowering-ը իրականացված են։ Հաջորդ քայլը՝ `IF`/`WHILE`/`FOR` (M3), կամ `TEXT` literal-ը (M4)։
 
 ## 6. Բաց հարցեր, որոնք պետք է պատասխանել մինչև M2-ը
 

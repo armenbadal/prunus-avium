@@ -12,6 +12,7 @@ TEST_CASE("Lexeme-ը ձևաչափվում է diagnostic ներկայացմամբ
     CHECK(std::format("{}", Lexeme{Token::NewLine, "", 1}) == "տողի ավարտ");
     CHECK(std::format("{}", Lexeme{Token::Eof, "", 1}) == "ֆայլի ավարտ");
     CHECK(std::format("{}", Lexeme{Token::None, "@", 1}) == "անհայտ նիշ '@'");
+    CHECK(std::format("{}", Lexeme{Token::None, "3.", 1}) == "թերի լեքսեմ '3.'");
     CHECK(std::format("{}", Lexeme{Token::Identifier, "value", 1}) == "'value'");
     CHECK(std::format("{}", Lexeme{Token::RealLit, "3.14", 1}) == "'3.14'");
     CHECK(std::format("{}", Lexeme{Token::Then, "THEN", 1}) == "'THEN'");
