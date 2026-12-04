@@ -4,7 +4,7 @@
 **Իրականացման կարգ՝** 10
 **Սկզբնաղբյուր՝** `src/ircodegen.hxx`, `src/ircodegen.cxx`
 **Թեստեր՝** `tests/ircodegen_test.cxx`, `tests/codegen_scalar_test.cxx`,
-`prunus.lli.scalar`
+`tests/codegen_controlflow_test.cxx`, `prunus.lli.scalar`
 **Նորմատիվ հիմք՝** [`ir-codegen-plan.md`](../ir-codegen-plan.md),
 [`06-semantic-spec.md`](06-semantic-spec.md), [`09-runtimeabi-spec.md`](09-runtimeabi-spec.md),
 [`08-runtime-spec.md`](08-runtime-spec.md)
@@ -303,7 +303,7 @@ RValue
 | `Sequence` | հաջորդական emit; terminator-ից հետո հրաման չավելացնել | Իրականացված |
 | `Dim` | ամեն կատարման պահին scalar/text reset, array destroy+create | Մասնակի (scalar) |
 | `Let` | scalar store; text copy/move-assign; array element accessor | Մասնակի (scalar) |
-| `If`/`IfBranch` | condition/then/next/merge block-եր | Նախատեսված |
+| `If`/`IfBranch` | condition/then/next/merge block-եր | Իրականացված (scalar) |
 | `While` | condition/body/exit block-եր | Նախատեսված |
 | `For` | begin/end/step մեկ անգամ, counter slot, `<=`/`>=` | Նախատեսված |
 | `Call` | procedure call՝ առանց արդյունքի | Նախատեսված |
@@ -706,7 +706,7 @@ Codegen-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնի `Error` հետևյալ �
 | Unit | function signature, block-եր, runtime call-եր | `ircodegen_test.cxx`, `codegen_scalar_test.cxx` |
 | Structural | `verifyModule`, function/block count, PHI, branch | պետք է ընդլայնվի |
 | Scalar | թվաբանություն, համեմատություն, `NOT`, short-circuit | `codegen_scalar_test.cxx` |
-| Control flow | `IF`/`WHILE`/`FOR`, nested, early return | պետք է ավելացվի |
+| Control flow | `IF`/`WHILE`/`FOR`, nested, early return | `IF`-ը՝ `codegen_controlflow_test.cxx`; `WHILE`/`FOR`-ը՝ հետագա |
 | `DIM` semantics | scalar reset-ը՝ ստուգված, text/array-ը՝ հետագա | `codegen_scalar_test.cxx` |
 | Calls | forward/recursive/mutual, բազմաթիվ արգումենտներ | պետք է ավելացվի |
 | Text | literal, `&`, compare, copy/move, self-assignment | պետք է ավելացվի |
@@ -730,8 +730,8 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 
 - դատարկ `Main`-ը գեներացնում է վավեր module և C `main`,
 - բոլոր ենթածրագրերը նախապես հայտարարված են,
-- scalar `DIM`/`LET`/`RETURN`-ը և scalar արտահայտությունները գեներացնում են
-  վավեր IR,
+- scalar `DIM`/`LET`/`RETURN`-ը, scalar արտահայտությունները և `IF`-ը
+  գեներացնում են վավեր IR,
 - ոչ-scalar կամ դեռ unsupported հանգույցը վերադարձնում է բացահայտ `Error`,
 - module-ը անցնում է `verifyModule`-ով,
 - `prunus.lli.scalar`-ը `lli`-ով կատարում է scalar ծրագիր և ստուգում ելքը։
@@ -758,12 +758,13 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 - scalar `Number`/`Boolean`/`Variable` արժեքները,
 - scalar `LET`-ը՝ scalar արտահայտությունների RHS-ով,
 - scalar `RETURN`-ը՝ scalar արտահայտություններով և cleanup-ով,
+- scalar `IF`/`ELSEIF`/`ELSE`-ը՝ nested, դատարկ և `RETURN` պարունակող ճյուղերով,
 - unary/բինար թվաբանությունը, համեմատությունները և short-circuit-ը,
 - `lli` scalar smoke թեստը։
 
 Դեռ **ՆԱԽԱՏԵՍՎԱԾ** են.
 
-- `IF`/`WHILE`/`FOR`-ը,
+- `WHILE`/`FOR`-ը,
 - user call-երը և `TEXT` result ABI-ն,
 - `TEXT` literal-ները, ownership-ը և builtin-ները,
 - զանգվածները,

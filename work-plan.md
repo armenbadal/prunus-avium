@@ -13,14 +13,14 @@ _Թարմացված է 2026-12-04-ին՝ կոդի և թեստերի դեմ ստ�
 - Սիմվոլների աղյուսակը, անունների լուծումը և տիպերի ստուգումը աշխատում են. `semantic_test.cxx`-ը ծածկում է հիմնական դեպքերը։
 - `avium-runtime`-ը C17 static library է. տեքստերի, զանգվածների, I/O-ի, `NUM`/`STR`/`LEN`-ի և runtime սխալների հիմքը կա։
 - Runtime ABI-ի C/LLVM layout-ի թեստը անցնում է (`ctest -R avium.runtime.abi`)։
-- `IRCodeGen`-ը սկզբնական հիմքի վրա ունի scalar lowering. աշխատում են target triple/DataLayout-ը, `RuntimeAbi`-ն, ենթածրագրերի նախնական հայտարարումը, C `main` wrapper-ը, `verifyModule`-ը, scalar `DIM`/`LET`/`RETURN`-ը, scalar արտահայտությունները (թվաբանություն, համեմատություններ, `AND`/`OR` short-circuit)։ Text-ը, զանգվածները, control flow-ը և կանչերը դեռ unsupported են։
+- `IRCodeGen`-ը սկզբնական հիմքի վրա ունի scalar lowering. աշխատում են target triple/DataLayout-ը, `RuntimeAbi`-ն, ենթածրագրերի նախնական հայտարարումը, C `main` wrapper-ը, `verifyModule`-ը, scalar `DIM`/`LET`/`RETURN`-ը, scalar արտահայտությունները (թվաբանություն, համեմատություններ, `AND`/`OR` short-circuit) և `IF`/`ELSEIF`/`ELSE`-ը։ Text-ը, զանգվածները, `WHILE`/`FOR`-ը և կանչերը դեռ unsupported են։
 - Գրքի 1–6 գլուխները բովանդակալից են. 4–6 գլուխները հիմնականում համապատասխանում են ընթացիկ կոդին։
 
 ### Կարմիր վիճակ և հստակ թերություններ
 
 1. ✅ **(լուծված)** Թեստային build-ը կոտրված էր `tests/symbols_test.cxx`-ի պատճառով. այժմ օգտագործում է `VariableSymbol`-ով API-ն, build-ը անցնում է։
 2. ✅ **(լուծված)** Դատարկ `Main`-ի crash-ը. terminator-ի ստուգումը `ircodegen.cxx:716`-ում անվտանգ է (`block->empty() || ...`)։
-3. ⚠️ **(մասամբ լուծված)** Կոդի գեներացիան այժմ ունի scalar lowering. իրականացված են `Dim`, `Let`, `Return`, `Number`, `Boolean`, `Variable`, `Unary`, `Binary` (ներառյալ `\`, `MOD`, `^`, համեմատություններ և `AND`/`OR` short-circuit-ով)։ Դեռ «unsupported» են `If`, `While`, `For`, `Call`, `Apply`, `Text`։
+3. ⚠️ **(մասամբ լուծված)** Կոդի գեներացիան այժմ ունի scalar lowering. իրականացված են `Dim`, `Let`, `Return`, `If`, `Number`, `Boolean`, `Variable`, `Unary`, `Binary` (ներառյալ `\`, `MOD`, `^`, համեմատություններ և `AND`/`OR` short-circuit-ով)։ Դեռ «unsupported» են `While`, `For`, `Call`, `Apply`, `Text`։
 4. ✅ **(լուծված)** `clang-format`-ի խախտումները չկան, ստուգումը անցնում է։
 5. **Փաստաթղթերը հետ են մնացել կոդից.**
    - `book/ch07-llvm-ir.md`-ը ավարտվում է «հաջորդիվ կսկսեմ պլանավորել ու իրականացնել» արտահայտությամբ. բուն `IRCodeGen`-ը չի նկարագրվում։

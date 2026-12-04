@@ -278,9 +278,56 @@ std::expected<void, Error> IRCodeGen::emit(Let& node)
     return {};
 }
 
+// IF-ը կառուցում է condition/then/next/merge block-երի շղթա։
 std::expected<void, Error> IRCodeGen::emit(If& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    if( node._branches.empty() )
+        return std::unexpected(Error{node.line, "IR code generation requires at least one IF branch"});
+
+    auto* merge = createBlock("if.merge");
+    auto* condition = createBlock("if.cond");
+    branchIfOpen(condition);
+
+    llvm::BasicBlock* alternative = nullptr;
+    for( std::size_t i = 0; i < node._branches.size(); ++i ) {
+        const auto& branch = *node._branches[i];
+        _builder.SetInsertPoint(condition);
+        auto value = emitCondition(*branch._condition);
+        if( !value )
+            return std::unexpected(std::move(value.error()));
+
+        auto* body = createBlock("if.then");
+        llvm::BasicBlock* falseTarget = nullptr;
+        if( i + 1 < node._branches.size() ) {
+            falseTarget = createBlock("if.cond");
+        }
+        else if( node._alternative ) {
+            alternative = createBlock("if.else");
+            falseTarget = alternative;
+        }
+        else {
+            falseTarget = merge;
+        }
+
+        _builder.CreateCondBr(*value, body, falseTarget);
+        _builder.SetInsertPoint(body);
+        if( auto result = emit(*branch._body); !result )
+            return result;
+        branchIfOpen(merge);
+
+        condition = falseTarget;
+    }
+
+    if( alternative != nullptr ) {
+        _builder.SetInsertPoint(alternative);
+        if( auto result = emit(*node._alternative); !result )
+            return result;
+        branchIfOpen(merge);
+    }
+
+    _builder.SetInsertPoint(merge);
+    markUnreachableIfDead(merge);
+    return {};
 }
 
 std::expected<void, Error> IRCodeGen::emit(While& node)

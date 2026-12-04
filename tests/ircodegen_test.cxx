@@ -113,12 +113,12 @@ TEST_CASE("IR code generator declares and emits every subroutine before the C en
 
 TEST_CASE("IR code generator returns an error for an unsupported AST node", "[ircodegen]")
 {
-    auto branch = node<IfBranch>(node<Boolean>(true, 4),
+    auto helper = node<Subroutine>("Helper", NodeList<Parameter>{}, nullptr,
         node<Sequence>(NodeList<Statement>{}, 4), 4);
-    auto conditional = node<If>(NodeList<IfBranch>{std::move(branch)}, nullptr, 4);
+    auto call = node<Call>("Helper", NodeList<Expression>{}, 4);
     auto main = node<Subroutine>("Main", NodeList<Parameter>{}, nullptr,
-        node<Sequence>(NodeList<Statement>{std::move(conditional)}, 1), 1);
-    auto program = node<Program>(NodeList<Subroutine>{std::move(main)}, 1);
+        node<Sequence>(NodeList<Statement>{std::move(call)}, 1), 1);
+    auto program = node<Program>(NodeList<Subroutine>{std::move(helper), std::move(main)}, 1);
     SymbolTable symbols;
     SemanticModel model;
     Diagnostics diagnostics;

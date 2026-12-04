@@ -115,6 +115,6 @@ LLVM IR generation → runtime linking/execution.
 - Keep lexical rules aligned with `specs/00-language.md` and syntax aligned with
   `specs/99-syntax.md`; scanner errors are represented as `Token::None` and
   parser/semantic errors are collected by `Diagnostics`.
-- Codegen is currently a skeleton: target layout, runtime declarations,
-  subroutine declarations, the `main` wrapper, and verification exist, but
-  statement and expression lowering is still being implemented.
+- Codegen currently supports scalar statement/expression lowering and
+  `IF`/`ELSEIF`/`ELSE`; `WHILE`/`FOR`, calls, `TEXT`, and arrays are still
+  being implemented.
