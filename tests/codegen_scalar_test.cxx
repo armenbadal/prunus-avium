@@ -1,9 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
-#include "ircodegen.hxx"
-#include "parser.hxx"
-#include "semantic.hxx"
 #include "test_ast.hxx"
+#include "test_codegen.hxx"
 
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/Function.h>
@@ -13,58 +11,14 @@
 
 #include <cstddef>
 #include <iterator>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
 
 using namespace avium;
-using test::NodeList;
+using namespace avium::test;
 
 namespace {
-
-// LLVMContext-ը պետք է ապրի module-ից երկար,
-// դրա համար այն պահվում է Compiled-ում։
-struct Compiled {
-    std::unique_ptr<llvm::LLVMContext> context;
-    std::unique_ptr<llvm::Module> module;
-    std::unique_ptr<Program> program;
-    SymbolTable symbols;
-    SemanticModel model;
-};
-
-Compiled compile(Program::Ptr program)
-{
-    SymbolTable symbols;
-    SemanticModel model;
-    Diagnostics diagnostics;
-    SemanticContext semanticContext{symbols, model, diagnostics};
-    SemanticAnalyzer analyzer{semanticContext};
-    REQUIRE(analyzer.analyze(*program));
-
-    auto context = std::make_unique<llvm::LLVMContext>();
-    auto generated = IRCodeGen{*context, *program, symbols, model}.generate();
-    REQUIRE(generated);
-    return Compiled{std::move(context), std::move(*generated), std::move(program), std::move(symbols), std::move(model)};
-}
-
-Compiled compileSource(std::string_view source)
-{
-    std::istringstream input{std::string{source}};
-    Scanner scanner{input};
-    Diagnostics diagnostics;
-    Parser parser{scanner, diagnostics};
-    auto program = parser.parse();
-    REQUIRE(diagnostics.count() == 0);
-    return compile(std::move(program));
-}
-
-const llvm::Function* mainFunction(const Compiled& compiled)
-{
-    const auto entryPoint = compiled.model.entryPoint();
-    REQUIRE(entryPoint.has_value());
-    return compiled.module->getFunction("avium.subroutine." + std::to_string(*entryPoint));
-}
 
 Compiled compileArithmetic(std::string_view operation)
 {
@@ -90,41 +44,6 @@ Compiled compileComparison(std::string_view operation)
                          "LET flag = a " +
         std::string{operation} + " b\n"
                                  "END SUB\n");
-}
-
-std::vector<const llvm::StoreInst*> storesIn(const llvm::BasicBlock& block)
-{
-    std::vector<const llvm::StoreInst*> stores;
-    for( const auto& instruction : block )
-        if( const auto* store = llvm::dyn_cast<llvm::StoreInst>(&instruction) )
-            stores.push_back(store);
-    return stores;
-}
-
-std::size_t allocasIn(const llvm::BasicBlock& block)
-{
-    std::size_t allocas = 0;
-    for( const auto& instruction : block )
-        if( llvm::isa<llvm::AllocaInst>(instruction) )
-            ++allocas;
-    return allocas;
-}
-
-std::vector<const llvm::LoadInst*> loadsIn(const llvm::BasicBlock& block)
-{
-    std::vector<const llvm::LoadInst*> loads;
-    for( const auto& instruction : block )
-        if( const auto* load = llvm::dyn_cast<llvm::LoadInst>(&instruction) )
-            loads.push_back(load);
-    return loads;
-}
-
-const llvm::Value* lastStoredValue(const llvm::Function& function)
-{
-    REQUIRE(function.size() == 3);
-    const auto stores = storesIn(*std::next(function.begin()));
-    REQUIRE(!stores.empty());
-    return stores.back()->getValueOperand();
 }
 
 } // namespace

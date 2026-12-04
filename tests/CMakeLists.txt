@@ -3,6 +3,8 @@ find_package(Catch2 3 REQUIRED)
 add_executable(${PROJECT_NAME}-tests
     ast_test.cxx
     astlisp_test.cxx
+    codegen_controlflow_test.cxx
+    codegen_execution_test.cxx
     codegen_scalar_test.cxx
     diagnostics_test.cxx
     formatters_test.cxx

@@ -416,6 +416,399 @@ _`AND`/`OR` short-circuit-ը նախապես իրականացվել է Փուլ 3
 - Ճիշտ մշակել արդեն terminator ունեցող block-երը և early return-ը։
 - Թեստավորել nested control flow-ը, դատարկ branch-երը և loop body-ները։
 
+#### Կառավարման հոսքի մանրամասն պլան (Փուլ 1)
+
+_Կարգավիճակ (2026-12-04). Քայլ 0-ը կատարված է. baseline-ը՝ 7/7, harness-ը՝
+`tests/test_codegen.hxx`-ում, նոր թեստային ֆայլերը գրանցված են CMake-ում։ Մյուս
+քայլերը դեռ չեն սկսվել։_
+
+##### Նպատակ և սահման
+
+Իրականացնել scalar արժեքներով աշխատող `IF`/`ELSEIF`/`ELSE`, `WHILE` և `FOR`
+հանգույցների LLVM IR lowering-ը՝ ճիշտ `RETURN`/cleanup փոխազդեցությամբ։
+
+Փուլում **չեն** մտնում՝
+
+- `TEXT`/զանգվածների lowering-ը,
+- user subroutine-ների `CALL`/`Apply`-ը,
+- builtin-ները,
+- նոր լեզվական semantic կանոններ,
+- runtime/ABI փոփոխություններ։
+
+AST-ը, parser-ը, semantic-ը և `collectStorage`-ը արդեն ունեն անհրաժեշտ
+կառուցվածքը։ Հիմնական աշխատանքը `src/ircodegen.cxx`-ում է։
+
+##### Արդեն առկա հիմքը
+
+- `If`-ը պահում է `IfBranch`-երի vector և optional `_alternative`։
+- `While`-ը՝ `_condition` և `_body`։
+- `For`-ը՝ `_parameter`, `_begin`, `_end`, `_step` (`Number`) և `_body`։
+- `collectStorage`-ը արդեն ռեկուրսիվ անցնում է IF-ի բոլոր ճյուղերով,
+  WHILE-ի և FOR-ի մարմիններով, ուստի բոլոր slot-երը կստեղծվեն `entry`-ում։
+- `emit(Return&)`-ը գրում է return slot-ում և branch անում `_frame->cleanup`։
+- `emitCleanup()`-ը cleanup-ում ստեղծում է միակ `ret`-ը։
+- `emit(If&)`, `emit(While&)`, `emit(For&)`-ը ներկա պահին վերադարձնում են
+  `unsupportedNode`։
+
+##### Դիզայնի որոշումներ
+
+1. **Մեկ cleanup բոլորի համար.** scalar փուլում loop-երին առանձին cleanup
+   պետք չէ. `RETURN`-ը ցանկացած խորությունից branch է անում ընդհանուր
+   cleanup, որտեղ կատարվում է միակ `ret`-ը։ Դա ինքնաբերաբար շրջանցում է
+   loop-ի increment-ը և մնացած հրամանները։
+2. **Մեկ insertion point.** յուրաքանչյուր կառուցվածքից հետո `_builder`-ը
+   վերադառնում է `merge`/`exit` block։
+3. **Պայմանները՝ BOOL.** `IF`/`ELSEIF`/`WHILE`-ի condition-ը պետք է լինի
+   scalar `BOOL` (`i1`)։
+4. **FOR-ի սահմանները՝ REAL.** `begin`/`end`-ը պետք է լինեն scalar `REAL`։
+5. **FOR-ի `begin`/`end`-ը՝ մեկ անգամ.** երկուսն էլ հաշվարկվում են
+   preheader-ում, մինչև counter-ի վերագրումը։ `end`-ը պահվում է որպես SSA
+   արժեք, որը dominate է condition block-ը. այն չի վերընթերցվում ամեն
+   իտերացիայում։
+6. **FOR-ի `step`-ը՝ compile-time.** նշանը որոշվում է `_step->_value`-ով.
+   դրականի դեպքում՝ `fcmp ole`, բացասականի դեպքում՝ `fcmp oge`։ Semantic-ը
+   զրո step-ը մերժում է։
+7. **Դատարկ ճյուղերը/մարմինները վավեր են.** դատարկ `then`/`else`/loop body-ն
+   ուղղակի branch է անում հաջորդ block։
+8. **Անհասանելի հրամանները բաց թողնել.** եթե IF-ի բոլոր ճյուղերն ու `ELSE`-ն
+   վերադարձնում են, `merge`-ը predecessor չի ունենա. այդ block-ում կդրվի
+   `unreachable`, և գործող `emit(Sequence)`-ը կդադարեցնի հետագա հրամանների
+   գեներացումը։
+9. **Loop-ի արժեքները՝ memory slot-երով.** counter-ը և scalar փոփոխականները
+   պահվում են `entry`-ի alloca-ներում, ուստի loop-երի համար PHI պետք չէ. PHI-ն
+   մնում է միայն short-circuit-ի համար։
+10. **Բոլոր alloca-ները՝ entry-ում.** `collectStorage`-ը դա արդեն ապահովում է.
+    loop-ի մարմնում `DIM`-ը միայն store է անում ընթացիկ իտերացիայում։
+
+##### Իրականացման քայլերը
+
+###### Քայլ 0. Baseline և թեստային հիմք
+
+- Ստուգել մաքուր build/ctest baseline-ը։
+- Առանձնացնել `tests/codegen_scalar_test.cxx`-ի ընդհանուր harness-ը նոր
+  `tests/test_codegen.hxx` ֆայլում՝ `Compiled`, `compile`, `compileSource`,
+  `mainFunction`, `storesIn`, `loadsIn`, `allocasIn` և `lastStoredValue`։
+- Թարմացնել `codegen_scalar_test.cxx`-ը, որ օգտագործի այդ header-ը։
+- Ստեղծել `tests/codegen_controlflow_test.cxx` structural թեստերի համար և
+  `tests/codegen_execution_test.cxx`՝ JIT-ով իրական արժեքների ստուգման համար։
+
+###### Քայլ 1. Փոքր helper-ներ
+
+`src/ircodegen.hxx`/`src/ircodegen.cxx`-ում ավելացնել նվազագույն helper-ներ.
+
+- `createBlock(name)` — `BasicBlock::Create(_context, name, _frame->function)`։
+- `emitCondition(Expression&)` — վերադարձնում է `i1` արժեքը՝ BOOL-ի
+  ստուգմամբ։
+- `emitReal(Expression&)` — վերադարձնում է `double` արժեքը՝ REAL-ի
+  ստուգմամբ։
+- `branchIfOpen(target)` — եթե ընթացիկ block-ը terminator չունի, ավելացնում է
+  `br target`։
+- `markUnreachableIfDead(block)` — եթե block-ը predecessor չունի, ավելացնում
+  է `unreachable`։
+
+Կոմենտարները՝ հայերեն, առավելագույնը երեք տող։
+
+###### Քայլ 2. `IF` / `ELSEIF` / `ELSE`
+
+Փոխարինել `emit(If&)`-ի `unsupportedNode`-ը հետևյալ CFG-ով.
+
+```text
+նախնական block
+      |
+      v
+  cond 1 --false--> cond 2 --false--> ... --false--> else կամ merge
+      |                 |
+    true              true
+      v                 v
+   then 1            then 2
+      |                 |
+      +--------+--------+
+               v
+             merge
+```
+
+Ալգորիթմ.
+
+```cpp
+merge = createBlock("if.merge");
+cond = createBlock("if.cond");
+branchIfOpen(cond);
+
+for (i, branch) {
+    setInsertPoint(cond);
+    value = emitCondition(*branch._condition);
+
+    then = createBlock("if.then");
+    falseTarget =
+        (i + 1 < branches.size()) ? createBlock("if.cond")
+        : alternative             ? createBlock("if.else")
+                                  : merge;
+
+    CreateCondBr(value, then, falseTarget);
+
+    setInsertPoint(then);
+    emit(*branch._body);
+    branchIfOpen(merge);
+
+    cond = falseTarget;
+}
+
+if (alternative) {
+    setInsertPoint(elseBlock);
+    emit(*alternative);
+    branchIfOpen(merge);
+}
+
+setInsertPoint(merge);
+markUnreachableIfDead(merge);
+```
+
+Առանձնահատկություններ.
+
+- Ամեն `ELSEIF` ստանում է իր condition և then block-ը. false ճյուղը գնում է
+  հաջորդ condition block։
+- `ELSE`-ի բացակայության դեպքում վերջին condition-ի false ճյուղը գնում է
+  ուղիղ `merge`։
+- Դատարկ `then`/`else`-ը branch է անում `merge`։
+- `RETURN` պարունակող ճյուղը branch է անում `cleanup`, ոչ `merge`։
+- Եթե բոլոր ճյուղերն ու `ELSE`-ն վերադարձնում են, `merge`-ը ստանում է
+  `unreachable`, և հետագա հրամանները չեն գեներացվում։
+
+###### Քայլ 3. `WHILE`
+
+```cpp
+cond = createBlock("while.cond");
+body = createBlock("while.body");
+exit = createBlock("while.exit");
+
+branchIfOpen(cond);
+
+setInsertPoint(cond);
+value = emitCondition(*loop._condition);
+CreateCondBr(value, body, exit);
+
+setInsertPoint(body);
+emit(*loop._body);
+branchIfOpen(cond);
+
+setInsertPoint(exit);
+```
+
+Այս ձևով.
+
+- condition-ը գտնվում է loop header-ում և վերընթերցվում/վերընթահաշվարկվում է
+  ամեն իտերացիայում,
+- body-ի վերջը branch է անում cond,
+- `RETURN`-ը body-ից գնում է cleanup՝ շրջանցելով cond,
+- nested loop-երը ստանում են իրենց block-երը,
+- loop-ից հետո շարունակվում է exit block-ում։
+
+###### Քայլ 4. `FOR`
+
+```cpp
+preheader = _builder.GetInsertBlock();
+
+begin = emitReal(*loop._begin);
+end   = emitReal(*loop._end);
+step  = ConstantFP::get(doubleTy, loop._step->_value);
+
+store begin -> counter.slot;
+
+cond = createBlock("for.cond");
+body = createBlock("for.body");
+inc  = createBlock("for.inc");
+exit = createBlock("for.exit");
+
+branchIfOpen(cond);
+
+setInsertPoint(cond);
+current = load counter.slot;
+predicate = step > 0
+    ? CreateFCmpOLE(current, end)
+    : CreateFCmpOGE(current, end);
+CreateCondBr(predicate, body, exit);
+
+setInsertPoint(body);
+emit(*loop._body);
+branchIfOpen(inc);
+
+setInsertPoint(inc);
+current = load counter.slot;
+next = CreateFAdd(current, step);
+store next -> counter.slot;
+branchIfOpen(cond);
+
+setInsertPoint(exit);
+```
+
+Պահանջվող ստուգումներ.
+
+- counter-ի storage-ը գոյություն ունի և REAL է,
+- `begin`/`end`-ը REAL են,
+- `step`-ը զրո չէ (semantic-ն արդեն երաշխավորում է, codegen-ը՝ որպես
+  internal assumption)։
+
+Վարքը.
+
+- Դրական step՝ `<=`, բացասական step՝ `>=`։
+- `begin`-ը store է արվում մեկ անգամ, `end`-ը՝ SSA արժեք preheader-ից։
+- Մարմնում counter-ի փոփոխությունը տեսանելի է հաջորդ condition-ին և
+  increment-ին, որովհետև ամեն անգամ load է արվում slot-ից։
+- Ցիկլից հետո counter-ը պահում է վերջին `false` condition-ի արժեքը. զրո
+  իտերացիայի դեպքում՝ `begin`-ը։
+- Early return-ը branch է անում cleanup՝ բաց թողնելով increment-ը։
+
+###### Քայլ 5. `RETURN` և cleanup
+
+`emit(Return&)`-ը պահել անփոփոխ, բայց ամրապնդել թեստերով.
+
+- ցանկացած խորության `RETURN` branch է անում նույն `cleanup` block,
+- cleanup-ում լինում է ուղիղ մեկ `ret`,
+- return slot-ը store է արվում մինչև cleanup branch-ը,
+- cleanup-ը load է անում return slot-ը,
+- loop-ի early return-ը չի անցնում increment-ով,
+- nested IF/loop-ից return-ը չի ստեղծում լրացուցիչ `ret`։
+
+###### Քայլ 6. Թեստեր
+
+**Structural թեստեր — `[codegen-controlflow]`**
+
+Ստուգել CFG-ը, terminator-ները, block-երի քանակը և հարաբերությունները, ոչ
+մեծ IR snapshot-ներ։
+
+`IF`:
+
+- պարզ IF առանց ELSE-ի,
+- բազմաճյուղ IF/ELSEIF/ELSE,
+- nested IF,
+- դատարկ then/else,
+- RETURN պարունակող ճյուղ,
+- բոլոր ճյուղերով վերադարձ և դրանից հետո անհասանելի հրաման,
+- short-circuit condition IF-ում։
+
+`WHILE`:
+
+- condition/body/exit և body→condition backedge,
+- condition-ի վերընթերցում,
+- nested WHILE,
+- early return body-ից,
+- դատարկ body,
+- WHILE-ից հետո հրամանը exit block-ում,
+- loop body-ում `DIM`-ի կրկնակի reset։
+
+`FOR`:
+
+- cond/body/inc/exit block-երը,
+- դրական step → `FCMP_OLE`, բացասական → `FCMP_OGE`,
+- default `1.0`, `+N`, `-N` step-եր,
+- `begin`/`end`-ի մեկանգամյա հաշվարկ. `end`-ի load-ը preheader-ում է,
+  condition-ում՝ ոչ,
+- counter-ի փոփոխում body-ում,
+- զրո իտերացիա և վերջնական counter,
+- nested FOR,
+- early return՝ առանց increment-ի։
+
+`RETURN`/cleanup:
+
+- մեկ cleanup և մեկ `ret`,
+- բոլոր return-ները branch են նույն cleanup,
+- return slot-ի store/load կապը,
+- nested return-ներ։
+
+**Execution թեստեր — `[codegen-execution]`**
+
+Քանի որ `Main`-ը procedure է, իսկ user call-երը դեռ չեն աջակցվում, արժեքները
+ստուգելու համար օգտագործել LLVM MCJIT-ը թեստերում և ուղղակի կանչել
+գեներացված scalar ֆունկցիաները։ Ավելացնել `ExecutionEngine`/`MCJIT`
+բաղադրիչները թեստային target-ին և կանչել ֆունկցիան `getPointerToFunction(Function*)`-ով՝
+internal linkage-ի հետ խնդիր չունենալու համար։
+
+Օրինակ ծրագրեր.
+
+- `Choose(x)`: IF/ELSEIF/ELSE, բոլոր ճյուղերում `RETURN` → ստուգել 1/2/3
+  արժեքները։
+- `SumTo(n)`: WHILE-ով գումար → `SumTo(5) == 15`։
+- `LastUp()`: `FOR i = 1 TO 5` → վերադարձնել `i`, սպասել `6`։
+- `LastDown()`: `FOR i = 5 TO 1 STEP -1` → սպասել `0`։
+- `ZeroIterations()`: `FOR i = 5 TO 1` → սպասել `5`։
+- `EndOnce()`: body-ում փոխել `end`-ի variable-ը → ցիկլը պետք է օգտագործի
+  սկզբնական արժեքը։
+- `MutatingCounter()`: body-ում փոխել counter-ը → ստուգել վերջնական արժեքը։
+- `Find()`: FOR/WHILE-ի ներսում early `RETURN` → ստուգել վերադարձված արժեքը և
+  որ ցիկլը չի շարունակվում։
+- `Nested()`: nested FOR/WHILE → ստուգել գումարը։
+
+Եթե MCJIT-ը որևէ պատճառով անկայուն լինի, պարտադիր baseline-ը մնում է
+structural թեստերը + `lli` smoke-ը, իսկ JIT-ը՝ որպես առանձին նշված
+բացթողում։
+
+**`lli` smoke**
+
+Ավելացնել `tests/controlflow_smoke.bas`՝ IF/ELSEIF/ELSE, WHILE, դրական և
+բացասական FOR, nested loop և counter mutation պարունակող ծրագիր։ Գրանցել
+`prunus.lli.controlflow` CTest և վերօգտագործել `tests/lli_smoke.cmake`-ը։
+
+##### Փոփոխվող ֆայլերը
+
+| Ֆայլ | Փոփոխություն |
+|---|---|
+| `src/ircodegen.cxx` | `emit(If&)`, `emit(While&)`, `emit(For&)`, helper-ներ |
+| `src/ircodegen.hxx` | helper-ների հայտարարություններ, անհրաժեշտության դեպքում |
+| `tests/test_codegen.hxx` | ընդհանուր CodeGen թեստային harness |
+| `tests/codegen_scalar_test.cxx` | անցում ընդհանուր harness-ին |
+| `tests/codegen_controlflow_test.cxx` | նոր structural թեստեր |
+| `tests/codegen_execution_test.cxx` | նոր MCJIT execution թեստեր |
+| `tests/controlflow_smoke.bas` | նոր `lli` smoke ծրագիր |
+| `tests/CMakeLists.txt` | նոր թեստեր, `prunus.lli.controlflow`, `ExecutionEngine`/`MCJIT` |
+| `specs/10-ircodegen-spec.md` | IF/WHILE/FOR կարգավիճակներ, test matrix, current state |
+| `specs/README.md` | CodeGen-ի ընթացիկ վիճակ |
+| `work-plan.md` | ընթացիկ վիճակ |
+| `ir-codegen-plan.md` | Փուլ 4-ի ավարտի նշում |
+| `AGENTS.md` | «codegen skeleton» նկարագրության թարմացում |
+
+##### Ընդունման չափանիշ
+
+- Scalar `IF`/`ELSEIF`/`ELSE`, `WHILE`, `FOR` ծրագրերը գեներացնում են վավեր
+  IR և անցնում `verifyModule`-ով։
+- Բոլոր structural թեստերը անցնում են։
+- MCJIT execution թեստերը ստուգում են ճյուղերի, ցիկլերի, counter-ի և early
+  return-ի իրական արժեքները։
+- `prunus.lli.controlflow`-ը անցնում է։
+- `RETURN`-ը ցանկացած խորությունից գնում է միակ cleanup, և cleanup-ում լինում
+  է միայն մեկ `ret`։
+- Ամբողջ `ctest`-ը, `clang-format --dry-run --Werror`-ը և մաքուր build-ը
+  անցնում են։
+
+Ստուգման հրամաններ.
+
+```sh
+cmake -S . -B build
+cmake --build build -j 8
+ctest --test-dir build --output-on-failure
+./build/tests/prunus-tests "[codegen-controlflow]"
+./build/tests/prunus-tests "[codegen-execution]"
+clang-format --dry-run --Werror src/*.cxx src/*.hxx tests/*.cxx tests/*.hxx \
+    runtime/src/*.c runtime/src/*.h runtime/include/*.h
+```
+
+##### Ռիսկեր և մեղմացում
+
+1. **Անհասանելի merge block.** Լուծում՝ `hasNPredecessorsOrMore(1)` ստուգում
+   և `unreachable` terminator. թեստ՝ all-return IF + հետագա հրաման։
+2. **Short-circuit condition-ի insertion point.** Condition-ը կարող է ստեղծել
+   լրացուցիչ block-եր. branch-ը պետք է արվի `emit`-ից հետո ընթացիկ block-ից։
+   Թեստ՝ IF/WHILE `AND`/`OR` պայմանով։
+3. **FOR-ի `end`-ի կրկնակի հաշվարկ.** `end`-ը պահել SSA արժեքով preheader-ում
+   և չվերընթերցել condition-ում։ Թեստ՝ body-ում `end`-ի փոփոխմամբ։
+4. **FOR-ի վերջնական counter.** Condition-ը և increment-ը պետք է load անեն
+   slot-ից, ոչ պահված սկզբնական արժեքից։ Թեստ՝ counter mutation + JIT։
+5. **MCJIT internal linkage.** Օգտագործել `getPointerToFunction(Function*)`, ոչ
+   միայն անունով lookup։ Թեստային module-ը պահել կենդանի `LLVMContext`-ով։
+6. **Անվերջ ցիկլ թեստում.** Բոլոր execution թեստերը՝ վերջավոր սահմաններով,
+   CTest timeout-ով։
+7. **Կրկնվող block-երի անուններ.** Թեստերը հիմնել successor/terminator
+   կապերի վրա, ոչ միայն block-երի անունների։
+
 ### Փուլ 5․ user subroutine-ների կանչեր
 
 - `CALL`-ը գեներացնել որպես procedure call։ `REAL`/`BOOL` վերադարձնող `Apply`-ն
