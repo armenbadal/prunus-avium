@@ -1441,17 +1441,474 @@ _Կարգավիճակ (2026-12-04). Թարմացված են `specs/10-ircodegen-
 դեպքերի execution թեստերը, բայց `CALL`/`Apply`, ձախից աջ կարգը,
 recursion-ը և անվտանգ `Error`-ը պարտադիր են։
 
-### Փուլ 6․ runtime, builtin-ներ և `TEXT`
+### Փուլ 6 (ընթացիկ բաժանմամբ՝ Փուլ 3)․ `TEXT`, ownership և builtin-ներ
 
-- Text `&`, `=`, `<>`, `<`, `<=`, `>` և `>=` գործողությունները իջեցնել runtime
-  կանչերի։ Համեմատությունը բովանդակությամբ է, ոչ pointer-ով։
-- Լուծված builtin symbol-ով իջեցնել `Print`, `Input`, `NUM`, `STR` և
-  `LEN(TEXT)` builtin-ները՝ անհրաժեշտ runtime կանչերին source line փոխանցելով։
-- Իրականացնել text `LET`, argument, return և temporary ownership-ի copy/move
-  կանոնները։
-- Cleanup-ում ոչնչացնել բոլոր owned text local-ներն ու temporary-ները։
-- Թեստավորել overwrite/self-assignment-ը, owned/borrowed argument-ները, text
-  return-ը և բոլոր control-flow ուղիների cleanup-ը։
+_Պլան (2026-12-04). Սա հաջորդ փուլն է։ Baseline-ը՝ `ctest` 9/9. Scalar
+control flow-ը և user subroutine-ները ավարտված են, իսկ `TEXT`-ը,
+զանգվածները և builtin-ները դեռ վերադարձնում են բացահայտ `Error`։_
+
+> **Անվանման մասին.** `work-plan.md`-ում սա M4-ն է, իսկ ընթացիկ
+> փուլային բաժանման մեջ՝ «Փուլ 3. `TEXT` և ownership»։ Զանգվածները
+> հաջորդ փուլն են, նույնիսկ եթե `LEN(array)`-ը նույն builtin ընտանիքից է։
+
+#### Նպատակ և սահման
+
+Իրականացնել `TEXT` տիպի ամբողջական scalar lowering-ը և դրա հետ կապված
+builtin-ները՝ ապահովելով ownership-ի ճիշտ կյանքը բոլոր control-flow
+ուղիներում։
+
+Փուլում **ՊԱՐՏԱՎՈՐ Է** աշխատեն.
+
+- տեքստային լիտերալները և դատարկ տեքստը,
+- `TEXT` local, parameter և function result storage-ը,
+- `TEXT` փոփոխականի կարդալը,
+- `LET`-ը՝ copy/move assignment-ով և self-assignment-ով,
+- `DIM`-ը՝ հին արժեքի destroy-ով և դատարկ արժեքի վերականգնմամբ,
+- `RETURN`-ը `TEXT` վերադարձնող ֆունկցիայում,
+- `TEXT` արգումենտների փոխանցումը user subroutine-ներին,
+- `&`-ը և `TEXT` համեմատությունները,
+- temporary-ների release-ը սպառման կետում,
+- cleanup-ը՝ named local/parameter-ների համար,
+- `Print`, `Input`, `NUM`, `STR` և `LEN(TEXT)` builtin-ները։
+
+Փուլում **ՉԵՆ** մտնում.
+
+- զանգվածները, array indexing-ը և `LEN(array)`-ը,
+- `TEXT` զանգվածի element-ների ownership-ը,
+- object file, runtime link և native executable,
+- CLI-ի `--emit-*` ռեժիմները,
+- optimizer, debug info, JIT backend կամ cross-compilation,
+- նոր լեզվական կանոններ կամ runtime ABI-ի փոփոխություն, եթե
+  գործող ABI-ն բավարար է։
+
+Զանգվածային ամեն ինչ այս փուլում **ՊԱՐՏԱՎՈՐ Է** վերադարձնի բացահայտ
+`Error`, ոչ կիսատ IR։ Դա վերաբերում է նաև `LEN(array)`-ին և array
+parameter-ներին։
+
+#### Արդեն առկա հիմքը
+
+- `RuntimeAbi`-ն արդեն սահմանում է `%avium.text`-ը՝
+  `{ ptr data, sizeType length, i8 owned }` layout-ով, և բոլոր անհրաժեշտ
+  runtime ֆունկցիաները.
+  `avium_text_create`, `avium_text_copy`, `avium_text_copy_assign`,
+  `avium_text_destroy`, `avium_text_move_assign`, `avium_text_concat`,
+  `avium_text_compare`, `avium_text_length`, `avium_print`, `avium_input`,
+  `avium_num`, `avium_str`, `avium_str_bool`։
+- Runtime-ի text թեստերը (`avium.runtime.texts`) արդեն ծածկում են
+  create/copy/copy_assign/destroy/move/concat/compare և self-assignment-ը։
+- `RValue`-ն արդեն ունի `Text` kind և `owned` դրոշ։
+- `Storage`-ն արդեն ունի `destroy` դրոշ, իսկ `FunctionFrame`-ը՝
+  `textResult` դաշտը։
+- `createFunctionType()`-ը արդեն գիտի, որ `TEXT` պարամետրը `ptr` է, իսկ
+  `TEXT` վերադարձնող ֆունկցիայի առաջին պարամետրը՝ caller-ի result
+  storage-ը։
+- Scalar պարամետրերի slot-երը, entry/body/cleanup block-երը, `RETURN`-ի
+  cleanup-ը, `IF`/`WHILE`/`FOR`-ը և user call-երը արդեն աշխատում են։
+- `Text` հանգույցը, `TEXT` storage-ը, `TEXT` `LET`/`RETURN`-ը և
+  builtin-ները դեռ unsupported են։ Այս փուլը լրացնում է հենց այդ բացը։
+
+#### Տվյալների մոդելը և ownership-ի կանոնները
+
+`TEXT` արժեքը LLVM-ում միշտ `%avium.text*` storage-ի ցուցիչ է, ոչ
+struct արժեք։ `RValue::owned`-ը որոշում է՝ արդյոք արտահայտության
+արդյունքը պետք է ազատվի սպառման կետում։
+
+| Արտահայտություն | `owned` | Ինչու |
+|---|---|---|
+| `Text` literal | `false` | տվյալները static global-ում են |
+| `Variable` (`TEXT`) | `false` | storage-ը պատկանում է local/parameter-ին |
+| `Input()` | `true` | runtime-ը նոր buffer է ստեղծում |
+| `STR(...)` | `true` | նոր buffer |
+| `&` | `true` | `avium_text_concat`-ը նոր buffer է ստեղծում |
+| user `TEXT` function-ի `Apply` | `true` | caller-ի temporary result storage |
+| borrowed արգումենտ | `false` | caller-ը չի ոչնչացնում |
+| owned արգումենտ | `true` | callee-ն պատճենելուց հետո caller-ը ազատում է |
+
+Հիմնական կանոնները.
+
+1. `DIM`-ը `TEXT` local-ի համար նախ `avium_text_destroy` է անում հին
+   արժեքը, ապա պահում դատարկ, borrowed արժեք։
+2. `LET`-ում borrowed արժեքը գրում է `avium_text_copy_assign`-ով, owned
+   temporary-ն՝ `avium_text_move_assign`-ով։
+3. `TEXT` parameter-ը entry-ում պատճենվում է `avium_text_copy`-ով և
+   cleanup-ում ոչնչացվում է. callee-ն caller-ի storage-ը չի ոչնչացնում։
+4. `TEXT` function-ի result storage-ը պատկանում է caller-ին. callee-ն այն
+   cleanup-ում չի ոչնչացնում, այլ `RETURN`-ի պահին copy կամ move է անում
+   մեջը։
+5. Owned temporary-ն ազատվում է այն պահին, երբ վերջին անգամ սպառվում է.
+   `LET`-ից, `RETURN`-ից, call-ից, `Print`-ից, `&`-ից, `LEN`/`NUM`-ից հետո։
+6. Cleanup-ը զբաղվում է միայն named local/parameter-ներով. temporary-ները
+   cleanup չեն հասնում, որովհետև ազատվում են իրենց սպառման կետում։
+7. `avium_text_copy`-ն չի կարող կանչվել `result == source`-ով. parameter-ի,
+   result-ի և temporary-ի slot-երը միշտ տարբեր են աղբյուրից։
+8. `avium_text_copy_assign`-ը self-assignment-ի դեպքում no-op է, ուստի
+   `LET s = s`-ը անվտանգ է։
+9. Դատարկ տեքստը ունի վավեր, ոչ-`null` `data` ցուցիչ (static NUL byte),
+   `length = 0`, `owned = false`։ Դա խուսափում է runtime-ի null-ային
+   եզրերից և թույլ է տալիս ազատորեն copy անել դատարկ արժեքը։
+10. `storeDefault(Text)`-ը pointer չի store անում `%avium.text` slot-ում.
+    այն `load` է անում empty handle-ի struct-ը և `store` անում slot-ի
+    struct արժեքը։ Սա կարևոր է, որովհետև `Storage.slot`-ը
+    `alloca %avium.text` է, իսկ `RValue::value`-ը՝ `%avium.text*`։
+11. Բոլոր temporary slot-երը հատկացվում են entry block-ում և
+    վերօգտագործվում loop-ի իտերացիաներում. stack-ը loop-ում չի աճում։
+
+#### Դիզայնի որոշումներ
+
+1. **Լիտերալի ներկայացումը.** Ամեն եզակի տեքստի համար ստեղծվում է
+   private constant `[N+1 x i8]` global՝ NUL-ավարտված բայթերով, և
+   private constant `%avium.text` handle՝ `{ ptr @str, i64 N, i8 0 }`։
+   `Text` արտահայտությունը վերադարձնում է handle-ի ցուցիչը՝
+   `owned = false`։ Նույն բովանդակությունը cache-վում է և կրկին չի
+   ստեղծվում։
+2. **Դատարկ տեքստը.** Մեկ ընդհանուր `@avium.empty.str`՝ `[1 x i8]`
+   զրոյով, և մեկ ընդհանուր `@avium.empty.text` handle՝
+   `{ ptr @avium.empty.str, i64 0, i8 0 }`։
+3. **Local/parameter storage.** `TEXT` local-ը և parameter-ը ստանում են
+   `alloca %avium.text` entry-ում։ `Storage.destroy = true` է local-ի և
+   parameter-ի համար. cleanup-ում կանչվում է `avium_text_destroy`։
+4. **Function result storage.** `TEXT` վերադարձնող ֆունկցիայի առաջին
+   պարամետրը caller-ի `%avium.text` temporary-ն է։ `FunctionFrame::textResult`
+   պահում է այդ ցուցիչը։ Callee-ն result storage-ը cleanup-ում չի
+   ոչնչացնում։
+5. **Temporary slot-երը.** `FunctionFrame`-ում ավելանում է
+   `NodeId -> llvm::AllocaInst*` քարտեզ։ `&`, `Input`, `STR` և
+   `TEXT`-վերադարձնող `Apply`-ը ստանում են մեկ slot՝ իրենց հանգույցի
+   ID-ով։ Slot-ը entry-ում է, loop-ում վերօգտագործվում է։
+6. **Release-ը՝ սպառման կետում.** `release(RValue&)` helper-ը owned
+   `TEXT`-ի համար կանչում է `avium_text_destroy` և մաքրում է `owned`
+   դրոշը։ Այն կանչվում է ճիշտ մեկ անգամ՝ արտահայտությունը սպառելուց
+   հետո։
+7. **Builtin-ների dispatch-ը.** `CALL`/`Apply`-ը նախ ստանում են
+   `SemanticModel`-ի `SymbolId`-ն և `SubroutineSymbol::builtin` դրոշը։
+   Builtin-ը չի անցնում `resolveCallee`-ով և չի փնտրվում `_functions`-ում։
+   `CALL Print`-ը մշակվում է `emit(Call&)`-ում, մյուսները՝
+   `emit(Apply&)`-ում։ Ընտրությունը՝ canonical անունով և արգումենտի
+   տիպով։
+8. **Տիպերի վերաստուգում չկա.** Semantic-ը արդեն ստուգել է builtin-ների
+   և user subroutine-ների արգումենտների քանակը/տիպերը։ Codegen-ը
+   պահում է միայն phase-ի, binding-ի և LLVM-ի ներքին պաշտպանիչները։
+9. **`LEN` overload-ը.** `LEN(TEXT)`-ը իջեցվում է
+   `avium_text_length`-ի։ `LEN(array)`-ը այս փուլում բացահայտ `Error` է և
+   կմիանա զանգվածների փուլում։
+10. **`Print`-ը strict է.** `Print`-ը ընդունում է միայն `TEXT`։ `REAL`/
+    `BOOL` արժեքը պետք է նախ `STR(...)`-ով վերածվի տեքստի։
+11. **Գնահատման կարգը.** Արգումենտները և օպերանդները գեներացվում են
+    ձախից աջ։ Owned temporary-ն ազատվում է այն բոլոր արգումենտներից հետո,
+    որոնք դրանից օգտվել են։
+12. **ABI-ն չի փոխվում.** Օգտագործվում են գործող `RuntimeAbi`
+    հայտարարությունները։ Եթե պարզվի, որ պակասում է runtime ֆունկցիա,
+    աշխատանքը պետք է կանգ առնի և առանձին թարմացվի ABI-ն ու
+    `runtime/include/*.h`-ը, ոչ լուռ հորինվի նոր declaration։
+
+#### Իրականացման քայլերը
+
+##### Քայլ 0. Baseline և text թեստային հիմք
+
+- Ստուգել `cmake --build build` և `ctest` baseline-ը (9/9)։
+- `tests/test_codegen.hxx`-ում ավելացնել text-թեստերի helper-ներ.
+  - `textFunction(compiled, name)`՝ `TEXT` վերադարձնող function-ի,
+  - `runtimeCallIn(block, name)`՝ կոնկրետ `avium_*` կանչի,
+  - `allocasOfType(function, type)`՝ `%avium.text` slot-երի,
+  - `textGlobal(compiled, value)`՝ literal global/handle-ի ստուգման։
+- JIT harness-ը ընդլայնել runtime-ով.
+  - `avium-runtime` static library-ն կապակցել test executable-ին։
+  - `ExecutionEngine::addGlobalMapping`-ով քարտեզագրել բոլոր
+    `avium_*` ֆունկցիաները, որոնք օգտագործում են text թեստերը։
+  - Ավելացնել `callText` helper, որը caller-ի `avium_text` storage-ով
+    կանչում է generated `void(...)` ֆունկցիան և վերադարձնում
+    `avium_text` struct-ը՝ ստուգելու `data`, `length`, `owned`։
+  - `Print`/`Input`-ի համար նախատեսել առանձին process-level test կամ
+    stdio redirection. Եթե JIT-ով stdio capture-ը անկայուն լինի,
+    դրանք կթողնվեն native link փուլին, բայց structural թեստերը
+    կմնան այստեղ։
+- Ստեղծել `tests/text_smoke.bas`՝ literal, assignment, `&`, compare,
+  `TEXT` function, parameter, `Print`, `STR`, `NUM`, `LEN` պարունակող
+  scalar-only ծրագիր՝ հետագա execution թեստերի համար։
+
+##### Քայլ 1. `TEXT` literal, empty handle և storage
+
+- `IRCodeGen`-ում ավելացնել text literal cache և counter.
+  - `textLiteral(std::string_view)` helper,
+  - `emptyTextHandle()` helper,
+  - `textTemporary(const Node&, std::string_view)` helper։
+- Իրականացնել `emit(Text&)`, `defaultValue(Text)`, `storeDefault(Text)`։
+  `storeDefault(Text)`-ը պետք է `load` անի empty handle-ի `%avium.text`
+  struct-ը և `store` անի local slot-ի struct արժեքը, ոչ pointer-ը։
+- `declareStorage()`-ը թույլատրել `TEXT` տիպը և ստեղծել
+  `alloca %avium.text`։ Array-ը դեռ մերժել։
+- `emit(Variable&)`-ը `TEXT`-ի համար վերադարձնի storage-ի ցուցիչը՝
+  `owned = false`։
+- `emit(Dim&)`-ը `TEXT`-ի համար անի destroy + empty default։
+- `collectStorage`-ը պետք է `TEXT` local/parameter slot-երը հատկացնի
+  entry-ում, բայց array-ները դեռ մերժի։
+- Թեստեր.
+  - literal global-ը private constant է, handle-ը՝ `owned = 0`,
+  - նույն տեքստը երկու անգամ նույն global-ն է տալիս,
+  - դատարկ տեքստը մեկ ընդհանուր handle ունի,
+  - `TEXT` local-ը `alloca %avium.text` է,
+  - `DIM`-ը destroy + empty store է գեներացնում,
+  - `TEXT` variable-ը load չի անում struct-ը, այլ վերադարձնում է pointer։
+
+##### Քայլ 2. `TEXT` `LET`, assignment և cleanup
+
+- `emit(Let&)`-ում `TEXT` դեպքը.
+  - RHS `RValue`-ը պետք է լինի `Text`,
+  - `owned`-ի դեպքում՝ `avium_text_move_assign(slot, value)`,
+  - borrowed-ի դեպքում՝ `avium_text_copy_assign(slot, value, line)`,
+  - owned արժեքը move-ից հետո այլևս չի release-վում։
+- `Storage.destroy`-ը դնել `true` `TEXT` local/parameter-ների համար։
+- `emitCleanup()`-ում `storageOrder`-ի հակառակ հերթականությամբ
+  `avium_text_destroy` կանչել `destroy == true` slot-երի համար։
+- `TEXT` result storage-ը cleanup-ում չոչնչացնել. այն callee-ի storage-ում
+  չկա։
+- Թեստեր.
+  - borrowed → `copy_assign`,
+  - owned → `move_assign`,
+  - self-assignment → `copy_assign` և no-op runtime-ում,
+  - `DIM` loop-ում → հին արժեքի destroy, leak չկա,
+  - cleanup-ը destroy է անում միայն local/parameter-ները՝ հակառակ
+    հերթականությամբ։
+
+##### Քայլ 3. `TEXT` պարամետրեր, return ABI և user calls
+
+- `emit(Subroutine&)`-ից հեռացնել `TEXT` return-ի արգելքը։
+- `TEXT` վերադարձնող ֆունկցիայի համար.
+  - `_frame->textResult = function->getArg(0)`,
+  - scalar `returnSlot` չհատկացնել,
+  - `emitCleanup()`-ում `ret void`։
+- `storeParameters()`-ը.
+  - `TEXT` result-ով ֆունկցիայի դեպքում բաց թողնել առաջին result arg-ը,
+  - `TEXT` parameter-ի համար `avium_text_copy(slot, arg, line)`,
+  - scalar parameter-ի համար նախկին `store`-ը,
+  - `arg_size`-ը հաշվել result pointer-ով։
+- `emit(Return&)`-ում `TEXT`.
+  - `owned` արժեքը՝ `avium_text_move_assign(textResult, value)`,
+  - borrowed արժեքը՝ `avium_text_copy(textResult, value, line)`,
+  - ապա branch cleanup։
+- `resolveCallee()`-ից հեռացնել `TEXT` return/parameter-ի phase-արգելքը,
+  բայց պահել array parameter-ի արգելքը։
+- `emit(Apply&)`-ում user `TEXT` ֆունկցիայի համար.
+  - entry-ում `textTemporary(node, "text.call.result")`,
+  - `CreateCall(function, {resultSlot, args...})`,
+  - owned Text արգումենտների release call-ից հետո,
+  - վերադարձնել `RValue::text(resultSlot, resultType, true)`։
+- `emit(Call&)`-ը պետք է աջակցի `TEXT` արգումենտներով user procedure-ներին.
+  արգումենտները փոխանցվում են storage pointer-ով, callee-ն entry-ում
+  պատճենում է, caller-ը owned temporary-ները release է անում call-ից հետո։
+- Թեստեր.
+  - `TEXT` function signature-ի առաջին պարամետրը `ptr` է, return-ը՝ `void`,
+  - parameter-ի entry copy,
+  - result-ի move/copy,
+  - `LET x = TextFunc()`,
+  - `RETURN TextFunc()`,
+  - `Print`-ին փոխանցվող `TEXT` արդյունք,
+  - nested `TEXT` calls,
+  - `TEXT` parameter-ի mutation-ը չի փոխում caller-ին։
+
+##### Քայլ 4. `&`, համեմատություններ և temporary-ներ
+
+- `emit(Binary&)`-ում.
+  - `Conc`: երկու օպերանդները `TEXT`, result temporary՝
+    `avium_text_concat(temp, left, right, line)`, ապա release արեք owned
+    օպերանդները, վերադարձրեք `RValue::text(temp, resultType, true)`։
+  - `Eq`, `Ne`, `Lt`, `Le`, `Gt`, `Ge`: `avium_text_compare(left, right)`,
+    ապա `icmp eq/ne/slt/sle/sgt/sge`՝ 0-ի հետ, release owned օպերանդները,
+    վերադարձրեք `BOOL` scalar։
+- `TEXT` համեմատությունը պետք է լինի բովանդակությամբ, ոչ pointer-ով։
+- `&`-ի արդյունքը՝ owned temporary. Այն չի կարող լինել operand-ներից
+  մեկի storage-ը։
+- Թեստեր.
+  - `avium_text_concat`-ի կանչը և արգումենտների հերթականությունը,
+  - `avium_text_compare`-ի կանչը և `icmp` predicate-ը,
+  - `s & "x"`, `"x" & s`, `s & t`,
+  - owned operand-ի release concat/compare-ից հետո,
+  - nested `&` և loop-ի մեջ temporary-ի վերօգտագործում։
+
+##### Քայլ 5. Builtin-ներ
+
+`emit(Apply&)`-ը և `emit(Call&)`-ը բաժանել երկու ճյուղի.
+
+1. `SubroutineSymbol::builtin == true` → `emitBuiltin(...)`,
+2. հակառակ դեպքում → user call։
+
+Builtin-ների աղյուսակը.
+
+| Builtin | Կանչ | Lowering |
+|---|---|---|
+| `Print(TEXT)` | `CALL Print x` | `avium_print(x, line)`, owned `x`-ը release անել հետո |
+| `Input()` | `Apply` | temp, `avium_input(temp, line)`, վերադարձնել owned Text |
+| `NUM(TEXT)` | `Apply` | `avium_num(x, line)`, release owned `x`, վերադարձնել `REAL` |
+| `STR(REAL)` | `Apply` | temp, `avium_str(temp, value, line)`, վերադարձնել owned Text |
+| `STR(BOOL)` | `Apply` | temp, `avium_str_bool(temp, value, line)`, վերադարձնել owned Text |
+| `LEN(TEXT)` | `Apply` | `avium_text_length(x)`, release owned `x`, վերադարձնել `REAL` |
+| `LEN(array)` | `Apply` | այս փուլում՝ բացահայտ `Error` |
+
+Պահանջներ.
+
+- `Print`-ը procedure է և կանչվում է միայն `CALL`-ով. `Apply`-ով
+  `Print`-ը semantic-ը մերժում է, codegen-ը՝ պաշտպանիչ `Error`։
+- `STR`-ի `REAL`/`BOOL` տարբերակը ընտրվում է արգումենտի `RValue` տիպով։
+- `LEN`-ի `TEXT`/array տարբերակը ընտրվում է արգումենտի տիպով. array-ը
+  դեռ unsupported է։
+- Source line-ը փոխանցվում է այն runtime ֆունկցիաներին, որոնք ընդունում
+  են `line`։
+- Owned արգումենտի release-ը կատարվում է runtime call-ից հետո։
+- `Input`/`STR` result storage-ը caller-ի temporary է և owned է։
+- Builtin-ի `Apply`-ի արդյունքը սպառվում է նույն կանոններով, ինչ user
+  `TEXT` call-ի արդյունքը։
+
+Թեստեր.
+
+- structural՝ ճիշտ runtime function, արգումենտների քանակ/տիպ, line,
+  result temp, release call,
+- execution՝ `NUM`, `STR(REAL)`, `STR(BOOL)`, `LEN(TEXT)`,
+- `CALL Print "Hello, world!"`՝ stdout capture-ով կամ process-level test-ով,
+- `Input`՝ stdin feed-ով,
+- `LEN(array)`՝ բացահայտ `Error`։
+
+##### Քայլ 6. Control flow, cleanup և ownership-ի եզրեր
+
+- Ստուգել `TEXT` local/parameter-ների cleanup-ը.
+  - nested `IF`/`WHILE`/`FOR`,
+  - early `RETURN`,
+  - loop-ում `DIM` և վերագրում,
+  - `RETURN` `TEXT` ֆունկցիայից,
+  - `RETURN` procedure-ից հետո անհասանելի `TEXT` կոդ։
+- Ստուգել temporary-ների release-ը բոլոր ուղիներում.
+  - `LET`-ից հետո,
+  - `RETURN`-ից հետո,
+  - call-ի արգումենտից հետո,
+  - `Print`-ից հետո,
+  - `&`-ից և compare-ից հետո,
+  - `LEN`/`NUM`-ից հետո։
+- Ստուգել, որ borrowed արժեքը երբեք չի release-վում։
+- Ստուգել, որ cleanup-ը temporary չի ոչնչացնում (կրկնակի free չկա)։
+- Ստուգել, որ `TEXT` function-ի result storage-ը callee-ի cleanup-ում չի
+  ոչնչացվում։
+- Թեստերը գործարկել ASan/LSan build-ով.
+
+##### Քայլ 7. Փաստաթղթեր և վերջնական ընդունում
+
+- Թարմացնել `specs/10-ircodegen-spec.md`-ը.
+  - `TEXT`/builtin-ների status-ը,
+  - 8-րդ բաժնի `Text`/`Apply`/`Binary` տողերը,
+  - 11–14-րդ բաժինների ընթացիկ վիճակը,
+  - 17.2 test matrix-ը,
+  - 18-րդ բաժնի իրականացված/մնացած ցանկերը։
+- Թարմացնել `specs/README.md`-ը և `AGENTS.md`-ը։
+- Թարմացնել `work-plan.md`-ի M4 կետերը և `ir-codegen-plan.md`-ի այս
+  փուլի կարգավիճակը։
+- Գործարկել.
+  - `cmake --build build`,
+  - `ctest --test-dir build --output-on-failure`,
+  - `clang-format --dry-run --Werror ...`,
+  - `-DAVIUM_SANITIZE=address,undefined` build-ով text թեստերը։
+
+#### Թեստերի մատրից
+
+| Մակարդակ | Ինչ է ստուգվում | Թեստ |
+|---|---|---|
+| Structural | literal global/handle, empty handle, `%avium.text` alloca | `codegen_text_test.cxx` |
+| Structural | `TEXT` variable/`DIM`/`LET` copy/move/destroy | `codegen_text_test.cxx` |
+| Structural | `TEXT` parameter copy և function result ABI | `codegen_text_test.cxx` |
+| Structural | `&`, `compare`, builtin runtime calls, line args | `codegen_text_test.cxx` |
+| Execution | literal, assignment, self-assignment, concat, compare | `codegen_execution_test.cxx` կամ `text_execution_test.cxx` (JIT + runtime mapping) |
+| Execution | `TEXT` parameter/return, nested calls, loop-ի temporary | նույնը |
+| Execution | `NUM`, `STR`, `LEN(TEXT)` | նույնը |
+| Process-level | `Print` stdout, `Input` stdin | առանձին CTest |
+| Negative | `LEN(array)`, array parameter, missing binding | `codegen_text_test.cxx` |
+| Sanitizer | local/parameter/temporary ownership, loops, early return | ASan/LSan build |
+| Runtime | text create/copy/assign/destroy/move/concat/compare | գործող `avium.runtime.texts` |
+
+Մեծ IR snapshot-ներ **ՉՊԵՏՔ Է** օգտագործվեն. բավարար են
+`verifyModule`-ը, runtime call-ի թիրախը/արգումենտները, block-երի
+հերթականությունը և JIT արժեքները։
+
+#### Ընդունման չափանիշ
+
+1. `Hello, world!`-ը գեներացնում և կատարում է `Print`-ով՝ առանց
+   ownership-ի սխալի։
+2. `TEXT` literal-ը, local-ը, parameter-ը և function result-ը աշխատում են
+   վավեր IR-ով և ճիշտ արժեքներով։
+3. `LET`-ը ճիշտ է անում copy/move assignment, ներառյալ self-assignment-ը։
+4. `DIM`-ը loop-ում չի leak-ում. cleanup-ը ոչնչացնում է named
+   local/parameter-ները մեկ անգամ։
+5. `&`-ը և `TEXT` համեմատությունները տալիս են ճիշտ արդյունք։
+6. `TEXT` վերադարձնող user function-ը և `TEXT` արգումենտներով call-երը
+   աշխատում են, caller-ը owned temporary-ները ազատում է ճիշտ պահին։
+7. `Print`, `Input`, `NUM`, `STR`, `LEN(TEXT)`-ը գեներացնում են ճիշտ
+   runtime կանչեր և source line։
+8. `LEN(array)`-ը և array parameter-ները վերադարձնում են բացահայտ
+   `Error`, ոչ crash կամ invalid IR։
+9. Բոլոր text թեստերը անցնում են ASan/LSan-ով. չկան leak, double-free կամ
+   use-after-free։
+10. `ctest`-ը, `clang-format`-ը և `verifyModule`-ը մաքուր են։
+
+#### Ռիսկեր և մեղմացում
+
+1. **Double release / leak.** Ամեն owned temporary պետք է release-վի ճիշտ
+   մեկ անգամ։ Լուծում՝ `release` helper, `owned` դրոշի մաքրում, structural
+   թեստեր release call-երի քանակի համար, ASan/LSan։
+2. **`LET` self-assignment.** `LET s = s`-ը չպետք է destroy անի source-ը։
+   Լուծում՝ borrowed-ի համար `copy_assign`, որը self-ում no-op է։
+3. **Owned temporary-ի օգտագործումը move-ից հետո.** Move-ից հետո source-ը
+   դատարկ է. այն այլևս չպետք է release-վի։ Լուծում՝ `RValue.owned = false`
+   move-ից հետո։
+4. **`TEXT` function result storage-ի սեփականությունը.** Callee-ն չպետք է
+   destroy անի caller-ի result storage-ը։ Լուծում՝ այն `Storage`-ում չգրանցել
+   և cleanup-ում չընդգրկել։
+5. **Parameter copy-ն ու result copy-ն տարբեր գործողություններ են.**
+   parameter-ը entry-ում `copy` է, result-ը՝ `RETURN`-ի պահին copy/move։
+   Լուծում՝ առանձին helper-ներ և թեստեր։
+6. **`avium_text_copy`-ի `result == source` սխալը.** Բոլոր copy-ների
+   slot-երը պետք է տարբեր լինեն source-ից. self-assignment-ի համար
+   օգտագործել `copy_assign`։
+7. **Loop-ում temporary-ների accumulation.** Բոլոր temporary slot-երը
+   entry-ում են և վերօգտագործվում են. release-ը՝ ամեն իտերացիայում։
+8. **`&`/compare-ի operand-ների release-ը.** Owned operand-ը պետք է
+   release-վի runtime call-ից հետո, բայց ոչ մինչև այն օգտագործվի։
+9. **`Print`-ի owned արգումենտը.** `Print`-ը սեփականություն չի վերցնում.
+   owned temporary-ն պետք է release-վի `avium_print`-ից հետո։
+10. **`Input`/`STR` result storage-ը.** Այն caller-ի temporary է, ոչ
+    callee-ի local. պետք է release-վի սպառման կետում։
+11. **`LEN(array)`-ի շփոթությունը.** Տիպով ընտրել `TEXT` տարբերակը,
+    array-ի դեպքում՝ բացահայտ `Error` մինչև զանգվածների փուլը։
+12. **`STR`-ի overload-ը.** `REAL`-ի և `BOOL`-ի համար տարբեր runtime
+    ֆունկցիաներ են. ընտրել `RValue` տիպով, ոչ AST-ի անունով։
+13. **JIT-ի runtime symbol-ները.** Text թեստերը չեն աշխատի առանց
+    `avium_*` function mapping-ի։ Լուծում՝ `addGlobalMapping` և runtime
+    library-ի link թեստային target-ին։
+14. **ASan/LSan-ը JIT-ի հետ.** Generated code-ը instrumented չէ, բայց
+    runtime-ի allocation-ները տեսանելի են, եթե runtime-ը և test-ը
+    կառուցված են sanitizer-ով։ Լուծում՝ առանձին sanitizer build և
+    runtime-ի նույն կոնֆիգուրացիա։
+15. **`Print`/`Input`-ի stdio capture-ը.** JIT-ով stdout/stdin capture-ը
+    կարող է platform-կախված լինել։ Եթե անկայուն լինի, թողնել
+    process-level/native link փուլին, բայց structural և runtime unit
+    թեստերը պահել այստեղ։
+
+#### Փոփոխվող ֆայլերը
+
+| Ֆայլ | Փոփոխություն |
+|---|---|
+| `src/ircodegen.hxx` | text literal/temporary helper-ներ, `FunctionFrame::temporaries`, `RValue` release/ownership helper-ներ, builtin dispatch |
+| `src/ircodegen.cxx` | `Text`, `Variable`, `Dim`, `Let`, `Return`, `Binary`, `Apply`, `Call`, `emitCleanup`, `storeParameters`, `resolveCallee`, builtin lowering |
+| `src/runtimeabi.*` | հավանաբար ոչ մի փոփոխություն. միայն եթե բացահայտվի պակասող runtime function |
+| `tests/test_codegen.hxx` | text function/runtime call/global/allocas helper-ներ, JIT runtime mapping |
+| `tests/codegen_text_test.cxx` | նոր structural և negative text թեստեր |
+| `tests/codegen_execution_test.cxx` կամ `tests/text_execution_test.cxx` | text/ownership execution թեստեր |
+| `tests/text_smoke.bas` | text/ownership smoke ծրագիր |
+| `tests/CMakeLists.txt` | նոր test file, runtime link, sanitizer-friendly configuration |
+| `specs/10-ircodegen-spec.md` | text/builtin status, lowering աղյուսակ, test matrix, current state |
+| `specs/README.md` | CodeGen-ի ընթացիկ վիճակ |
+| `work-plan.md` | M4-ի կետերի փակում և հաջորդ քայլ |
+| `ir-codegen-plan.md` | այս պլանի կարգավիճակի թարմացում |
+| `AGENTS.md` | codegen-ի հնարավորությունների նկարագրություն |
+
+`runtime/`-ը **ՉՊԵՏՔ Է** փոխվի, քանի դեռ text թեստերը չբացահայտեն իրական
+ABI/վարքի թերություն։ Փոփոխության դեպքում պարտադիր են
+`runtime/include/*.h`, `RuntimeAbi`, ABI թեստը և runtime C թեստերը։
 
 ### Փուլ 7․ զանգվածներ
 

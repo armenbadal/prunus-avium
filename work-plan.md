@@ -135,7 +135,9 @@ execution-ը և բացասական/անվտանգ սխալի դեպքերը ավ
 
 ### M4. Տեքստ, runtime builtin-ներ և ownership
 
-Սա Փուլ 6-ն է և ամենազգույշ մասը։
+Սա Փուլ 6-ն է և ամենազգույշ մասը։ _Մանրամասն պլանը՝
+[`ir-codegen-plan.md`](ir-codegen-plan.md)-ի «Փուլ 6 (ընթացիկ բաժանմամբ՝
+Փուլ 3)․ `TEXT`, ownership և builtin-ներ» բաժնում։_
 
 - [ ] Տեքստային լիտերալի համար ստեղծել private global `[N x i8]` և `%avium.text` constant handle (`owned = false`)։
 - [ ] Դատարկ տեքստի համար մեկ ընդհանուր global handle։
