@@ -282,6 +282,56 @@ TEST_CASE("Apply in the right operand of OR stays guarded", "[codegen-calls]")
     CHECK(branch->getSuccessor(1) == block);
 }
 
+TEST_CASE("forward and mutual calls target the right functions", "[codegen-calls]")
+{
+    auto compiled = compileSource(
+        "SUB Forward() AS REAL\n"
+        "RETURN Later(21)\n"
+        "END SUB\n"
+        "SUB Later(x AS REAL) AS REAL\n"
+        "RETURN x * 2\n"
+        "END SUB\n"
+        "SUB IsEven(n AS REAL) AS BOOL\n"
+        "IF n = 0 THEN\n"
+        "RETURN TRUE\n"
+        "END IF\n"
+        "RETURN IsOdd(n - 1)\n"
+        "END SUB\n"
+        "SUB IsOdd(n AS REAL) AS BOOL\n"
+        "IF n = 0 THEN\n"
+        "RETURN FALSE\n"
+        "END IF\n"
+        "RETURN IsEven(n - 1)\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "END SUB\n");
+
+    const auto* forward = subroutineFunction(compiled, "Forward");
+    const auto* later = subroutineFunction(compiled, "Later");
+    const auto* even = subroutineFunction(compiled, "IsEven");
+    const auto* odd = subroutineFunction(compiled, "IsOdd");
+
+    CHECK(firstCallTo(*forward, *later) != nullptr);
+    CHECK(firstCallTo(*even, *odd) != nullptr);
+    CHECK(firstCallTo(*odd, *even) != nullptr);
+}
+
+TEST_CASE("recursive calls target the same function", "[codegen-calls]")
+{
+    auto compiled = compileSource(
+        "SUB Fact(n AS REAL) AS REAL\n"
+        "IF n <= 1 THEN\n"
+        "RETURN 1\n"
+        "END IF\n"
+        "RETURN n * Fact(n - 1)\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "END SUB\n");
+
+    const auto* fact = subroutineFunction(compiled, "Fact");
+    CHECK(firstCallTo(*fact, *fact) != nullptr);
+}
+
 TEST_CASE("subroutine declaration reports a missing binding", "[codegen-calls]")
 {
     auto compiled = compileSource(

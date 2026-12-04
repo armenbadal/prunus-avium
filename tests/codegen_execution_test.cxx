@@ -299,6 +299,84 @@ TEST_CASE("executes many arguments and copies scalars by value", "[codegen-execu
     CHECK(jit.call("Caller") == 506.0);
 }
 
+TEST_CASE("executes forward, recursive and mutual calls", "[codegen-execution]")
+{
+    Jit jit{compileFunctions(
+        "SUB Fact(n AS REAL) AS REAL\n"
+        "IF n <= 1 THEN\n"
+        "RETURN 1\n"
+        "END IF\n"
+        "RETURN n * Fact(n - 1)\n"
+        "END SUB\n"
+        "SUB Fib(n AS REAL) AS REAL\n"
+        "IF n <= 1 THEN\n"
+        "RETURN n\n"
+        "END IF\n"
+        "RETURN Fib(n - 1) + Fib(n - 2)\n"
+        "END SUB\n"
+        "SUB Power(base AS REAL, exponent AS REAL) AS REAL\n"
+        "IF exponent = 0 THEN\n"
+        "RETURN 1\n"
+        "END IF\n"
+        "RETURN base * Power(base, exponent - 1)\n"
+        "END SUB\n"
+        "SUB IsEven(n AS REAL) AS BOOL\n"
+        "IF n = 0 THEN\n"
+        "RETURN TRUE\n"
+        "END IF\n"
+        "RETURN IsOdd(n - 1)\n"
+        "END SUB\n"
+        "SUB IsOdd(n AS REAL) AS BOOL\n"
+        "IF n = 0 THEN\n"
+        "RETURN FALSE\n"
+        "END IF\n"
+        "RETURN IsEven(n - 1)\n"
+        "END SUB\n"
+        "SUB EvenToReal(n AS REAL) AS REAL\n"
+        "IF IsEven(n) THEN\n"
+        "RETURN 1\n"
+        "END IF\n"
+        "RETURN 0\n"
+        "END SUB\n"
+        "SUB OddToReal(n AS REAL) AS REAL\n"
+        "IF IsOdd(n) THEN\n"
+        "RETURN 1\n"
+        "END IF\n"
+        "RETURN 0\n"
+        "END SUB\n"
+        "SUB Gcd(x AS REAL, y AS REAL) AS REAL\n"
+        "WHILE x * y <> 0\n"
+        "IF x > y THEN\n"
+        "LET x = x - y\n"
+        "ELSE\n"
+        "LET y = y - x\n"
+        "END IF\n"
+        "END WHILE\n"
+        "RETURN x + y\n"
+        "END SUB\n"
+        "SUB Forward() AS REAL\n"
+        "RETURN Later(21)\n"
+        "END SUB\n"
+        "SUB Later(x AS REAL) AS REAL\n"
+        "RETURN x * 2\n"
+        "END SUB\n"
+        "SUB Interconnected() AS REAL\n"
+        "RETURN Fact(5) + Later(1)\n"
+        "END SUB\n")};
+
+    CHECK(jit.call("Fact", {5.0}) == 120.0);
+    CHECK(jit.call("Fact", {0.0}) == 1.0);
+    CHECK(jit.call("Fib", {10.0}) == 55.0);
+    CHECK(jit.call("Power", {2.0, 10.0}) == 1024.0);
+    CHECK(jit.call("EvenToReal", {10.0}) == 1.0);
+    CHECK(jit.call("EvenToReal", {7.0}) == 0.0);
+    CHECK(jit.call("OddToReal", {7.0}) == 1.0);
+    CHECK(jit.call("OddToReal", {10.0}) == 0.0);
+    CHECK(jit.call("Gcd", {18.0, 192.0}) == 6.0);
+    CHECK(jit.call("Forward") == 42.0);
+    CHECK(jit.call("Interconnected") == 122.0);
+}
+
 TEST_CASE("executes procedure calls", "[codegen-execution]")
 {
     Jit jit{compileFunctions(

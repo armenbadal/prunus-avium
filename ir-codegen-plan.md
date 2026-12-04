@@ -1209,6 +1209,12 @@ Execution թեստերը ստուգում են 5 արգումենտ, 0 արգո�
 
 ##### Քայլ 5. Forward, recursive և mutual calls
 
+_Կարգավիճակ (2026-12-04). Structural թեստերը հաստատում են forward,
+recursive և mutual call-երի ճիշտ թիրախները։ JIT-ով ստուգված են
+`Fact(5) = 120`, `Fib(10) = 55`, `Power(2,10) = 1024`,
+`Gcd(18,192) = 6`, `IsEven`/`IsOdd` mutual recursion-ը,
+`Forward() = 42` և փոխկապակցված `Interconnected() = 122`։_
+
 Տևողությունը՝ ~1–1.5 օր։
 
 Այս քայլում նոր lowering չի ավելանում. միայն ապացուցվում է, որ նախնական

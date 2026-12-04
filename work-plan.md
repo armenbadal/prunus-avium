@@ -111,10 +111,10 @@ _Կարգավիճակ (2026-12-04). Փուլը հիմնականում ավարտ
 
 ### M3. Control flow և user subroutine-ներ
 
-Սա Փուլ 4–5-ն է։ _Control-flow մասը (Փուլ 1) և scalar `CALL`/`Apply`-ը
-հիմնականում ավարտված են. մնում են կարգի/բազմաարգումենտ թեստերը,
-forward/recursive/mutual execution-ը և բացասական դեպքերի ամբողջական
-ծածկույթը։ Մանրամասն պլանը՝
+Սա Փուլ 4–5-ն է։ _Control-flow մասը (Փուլ 1), scalar `CALL`/`Apply`-ը,
+արգումենտների կարգը, բազմաարգումենտ կանչերը և forward/recursive/mutual
+execution-ը ավարտված են. մնում է բացասական/անվտանգ սխալի դեպքերի
+ամբողջական ծածկույթը։ Մանրամասն պլանը՝
 [`ir-codegen-plan.md`](ir-codegen-plan.md)-ի «Փուլ 5․ user subroutine-ների
 կանչեր» բաժնում։ Այս փուլում սահմանափակվում ենք scalar պարամետրերով և
 վերադարձվող արժեքներով։_
@@ -126,11 +126,11 @@ forward/recursive/mutual execution-ը և բացասական դեպքերի ամ�
 - [x] `Apply`՝ user function կանչ, `REAL`/`BOOL` անմիջական արդյունքով։
 - [x] Արգումենտների ձախից աջ հաշվարկ և բազմաթիվ scalar արգումենտներ։
 - [x] Scalar պարամետրերի փոխանցում արժեքով և scalar return value։
-- [ ] Forward, recursive և mutual calls՝ արդեն իսկ նախնական հայտարարումների հիմքի վրա։
+- [x] Forward, recursive և mutual calls՝ արդեն իսկ նախնական հայտարարումների հիմքի վրա։
 - [ ] Կանչերի սխալների և բացակայող binding-ների անվտանգ մշակում՝ `Error`-ով, առանց crash-ի։
 - [x] `definitelyReturns`-ի հետ համաձայնեցնել codegen-ի cleanup-ը. անհասանելի հրամանները բաց թողնել։
 - [x] Թեստեր՝ nested `IF`/`WHILE`/`FOR`, դատարկ մարմիններ, early return։
-- [ ] Թեստեր՝ `Gcd`/`Fact`/`IsEven`–`IsOdd` տրամաբանությունը, recursion-ը և mutual recursion-ը։
+- [x] Թեստեր՝ `Gcd`/`Fact`/`IsEven`–`IsOdd` տրամաբանությունը, recursion-ը և mutual recursion-ը։
 
 **Ընդունման չափանիշ.** Մի քանի user subroutine-ով, առանց text/array-ի ծրագիր գեներացնում և կատարում է ճիշտ արդյունք (կարելի է ստուգել IR-ի կամ test-only C wrapper-ի միջոցով)։
 
