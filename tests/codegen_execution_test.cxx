@@ -44,13 +44,12 @@ public:
 
     double call(std::string_view name, std::vector<double> arguments = {}) const
     {
-        const auto symbol = _compiled.symbols.lookupSubroutine(name);
-        REQUIRE(symbol.has_value());
-        const auto found = _functions.find("avium.subroutine." + std::to_string(*symbol));
-        REQUIRE(found != _functions.end());
+        return callReal(name, std::move(arguments));
+    }
 
-        void* address = _engine->getPointerToFunction(found->second);
-        REQUIRE(address != nullptr);
+    double callReal(std::string_view name, std::vector<double> arguments = {}) const
+    {
+        void* address = addressOf(name);
 
         switch( arguments.size() ) {
             case 0:
@@ -59,13 +58,48 @@ public:
                 return reinterpret_cast<double (*)(double)>(address)(arguments[0]);
             case 2:
                 return reinterpret_cast<double (*)(double, double)>(address)(arguments[0], arguments[1]);
+            case 3:
+                return reinterpret_cast<double (*)(double, double, double)>(address)(arguments[0], arguments[1], arguments[2]);
+            case 4:
+                return reinterpret_cast<double (*)(double, double, double, double)>(address)(arguments[0], arguments[1], arguments[2], arguments[3]);
+            case 5:
+                return reinterpret_cast<double (*)(double, double, double, double, double)>(address)(arguments[0], arguments[1], arguments[2], arguments[3], arguments[4]);
             default:
                 REQUIRE(false);
                 return 0.0;
         }
     }
 
+    bool callBool(std::string_view name, std::vector<bool> arguments = {}) const
+    {
+        void* address = addressOf(name);
+
+        switch( arguments.size() ) {
+            case 0:
+                return reinterpret_cast<bool (*)()>(address)();
+            case 1:
+                return reinterpret_cast<bool (*)(bool)>(address)(arguments[0]);
+            case 2:
+                return reinterpret_cast<bool (*)(bool, bool)>(address)(arguments[0], arguments[1]);
+            default:
+                REQUIRE(false);
+                return false;
+        }
+    }
+
 private:
+    void* addressOf(std::string_view name) const
+    {
+        const auto symbol = _compiled.symbols.lookupSubroutine(name);
+        REQUIRE(symbol.has_value());
+        const auto found = _functions.find("avium.subroutine." + std::to_string(*symbol));
+        REQUIRE(found != _functions.end());
+
+        void* address = _engine->getPointerToFunction(found->second);
+        REQUIRE(address != nullptr);
+        return address;
+    }
+
     Compiled _compiled;
     std::unique_ptr<llvm::ExecutionEngine> _engine;
     std::unordered_map<std::string, llvm::Function*> _functions;

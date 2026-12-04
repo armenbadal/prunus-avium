@@ -932,6 +932,13 @@ lowering-ը՝ միայն **scalar** պարամետրերով և **scalar** վե�
 
 ##### Քայլ 0. Baseline, թեստային harness և ծրագրի քարտեզ
 
+_Կարգավիճակ (2026-12-04). Բազային build/ctest-ը կանաչ է (8/8),
+`tests/codegen_calls_test.cxx`-ը գրանցված է, `test_codegen.hxx`-ում ավելացված են
+ենթածրագրի, `CallInst`-երի և AST `Call`/`Apply` հանգույցների helper-ները,
+`Jit`-ը՝ 0–5 `double` արգումենտի և `BOOL`-ի համար։ `tests/calls_smoke.bas`-ը
+ավելացված է, բայց `prunus.lli.calls` CTest-ը դեռ գրանցված չէ, որպեսզի
+baseline-ը չկոտրվի մինչև `CALL`-ի lowering-ը. այն կգրանցվի Քայլ 2/3-ում։_
+
 Տևողությունը՝ ~0.5 օր։
 
 - Ստուգել մաքուր `cmake --build build` և `ctest --test-dir build --output-on-failure`

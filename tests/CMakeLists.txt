@@ -11,6 +11,7 @@ llvm_map_components_to_libnames(AVIUM_TEST_LLVM_LIBRARIES
 add_executable(${PROJECT_NAME}-tests
     ast_test.cxx
     astlisp_test.cxx
+    codegen_calls_test.cxx
     codegen_controlflow_test.cxx
     codegen_execution_test.cxx
     codegen_scalar_test.cxx
