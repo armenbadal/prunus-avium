@@ -4,7 +4,8 @@
 **Իրականացման կարգ՝** 10
 **Սկզբնաղբյուր՝** `src/ircodegen.hxx`, `src/ircodegen.cxx`
 **Թեստեր՝** `tests/ircodegen_test.cxx`, `tests/codegen_scalar_test.cxx`,
-`tests/codegen_controlflow_test.cxx`, `prunus.lli.scalar`
+`tests/codegen_controlflow_test.cxx`, `tests/codegen_execution_test.cxx`,
+`prunus.lli.scalar`, `prunus.lli.controlflow`
 **Նորմատիվ հիմք՝** [`ir-codegen-plan.md`](../ir-codegen-plan.md),
 [`06-semantic-spec.md`](06-semantic-spec.md), [`09-runtimeabi-spec.md`](09-runtimeabi-spec.md),
 [`08-runtime-spec.md`](08-runtime-spec.md)
@@ -704,9 +705,10 @@ Codegen-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնի `Error` հետևյալ �
 | Մակարդակ | Ինչ է ստուգվում | Թեստ |
 |---|---|---|
 | Unit | function signature, block-եր, runtime call-եր | `ircodegen_test.cxx`, `codegen_scalar_test.cxx` |
-| Structural | `verifyModule`, function/block count, PHI, branch | պետք է ընդլայնվի |
+| Structural | `verifyModule`, function/block count, PHI, branch | `codegen_controlflow_test.cxx` |
 | Scalar | թվաբանություն, համեմատություն, `NOT`, short-circuit | `codegen_scalar_test.cxx` |
 | Control flow | `IF`/`WHILE`/`FOR`, nested, early return | `codegen_controlflow_test.cxx` |
+| Execution | ճյուղերի, ցիկլերի, counter-ի և early return-ի իրական արժեքներ | `codegen_execution_test.cxx` (MCJIT) |
 | `DIM` semantics | scalar reset-ը՝ ստուգված, text/array-ը՝ հետագա | `codegen_scalar_test.cxx` |
 | Calls | forward/recursive/mutual, բազմաթիվ արգումենտներ | պետք է ավելացվի |
 | Text | literal, `&`, compare, copy/move, self-assignment | պետք է ավելացվի |
@@ -714,7 +716,7 @@ Codegen-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնի `Error` հետևյալ �
 | Arrays | բոլոր element type-երը, index, `DIM`, `LEN` | պետք է ավելացվի |
 | Negative | unsupported node, missing binding, invalid IR | `ircodegen_test.cxx` + նոր |
 | End-to-end | `.bas → .ll → .o → runtime link → executable` | պետք է ավելացվի |
-| `lli` smoke | scalar `LET`/variable execution | `prunus.lli.scalar` |
+| `lli` smoke | scalar և control-flow execution | `prunus.lli.scalar`, `prunus.lli.controlflow` |
 | Sanitizer | text/array ownership բոլոր ուղիներով | պետք է ավելացվի |
 
 Մեծ IR snapshot-ներ **ՉՊԵՏՔ Է** օգտագործվեն. նախընտրելի են
@@ -734,7 +736,10 @@ ctest --test-dir build -R prunus.tests --output-on-failure
   `WHILE`-ը և `FOR`-ը գեներացնում են վավեր IR,
 - ոչ-scalar կամ դեռ unsupported հանգույցը վերադարձնում է բացահայտ `Error`,
 - module-ը անցնում է `verifyModule`-ով,
-- `prunus.lli.scalar`-ը `lli`-ով կատարում է scalar ծրագիր և ստուգում ելքը։
+- MCJIT execution թեստերը ստուգում են ճյուղերի, ցիկլերի, counter-ի և early
+  return-ի իրական արժեքները,
+- `prunus.lli.scalar`-ը և `prunus.lli.controlflow`-ը `lli`-ով կատարում են
+  scalar և control-flow ծրագրեր։
 
 ## 18. Ընթացիկ վիճակը և բացերը
 

@@ -1,5 +1,13 @@
 find_package(Catch2 3 REQUIRED)
 
+llvm_map_components_to_libnames(AVIUM_TEST_LLVM_LIBRARIES
+    Core
+    Support
+    Target
+    native
+    ExecutionEngine
+    MCJIT)
+
 add_executable(${PROJECT_NAME}-tests
     ast_test.cxx
     astlisp_test.cxx
@@ -39,9 +47,10 @@ target_compile_options(${PROJECT_NAME}-tests PRIVATE
     ${AVIUM_LLVM_DEFINITIONS})
 target_link_libraries(${PROJECT_NAME}-tests PRIVATE
     Catch2::Catch2WithMain
-    ${AVIUM_LLVM_LIBRARIES})
+    ${AVIUM_TEST_LLVM_LIBRARIES})
 
 add_test(NAME ${PROJECT_NAME}.tests COMMAND ${PROJECT_NAME}-tests)
+set_tests_properties(${PROJECT_NAME}.tests PROPERTIES TIMEOUT 120)
 
 find_program(AVIUM_LLI_EXECUTABLE NAMES lli HINTS "${LLVM_TOOLS_BINARY_DIR}")
 if(AVIUM_LLI_EXECUTABLE)
@@ -52,4 +61,13 @@ if(AVIUM_LLI_EXECUTABLE)
             -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/scalar_smoke.bas
             -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/scalar_smoke.ll
             -P ${CMAKE_CURRENT_SOURCE_DIR}/lli_smoke.cmake)
+    add_test(NAME ${PROJECT_NAME}.lli.controlflow
+        COMMAND ${CMAKE_COMMAND}
+            -DPRUNUS=$<TARGET_FILE:${PROJECT_NAME}>
+            -DLLI=${AVIUM_LLI_EXECUTABLE}
+            -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/controlflow_smoke.bas
+            -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/controlflow_smoke.ll
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/lli_smoke.cmake)
+    set_tests_properties(${PROJECT_NAME}.lli.scalar ${PROJECT_NAME}.lli.controlflow
+        PROPERTIES TIMEOUT 60)
 endif()
