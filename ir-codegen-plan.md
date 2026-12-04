@@ -109,7 +109,7 @@ RValue
 | 1 | Frame և default արժեքներ | entry/body/cleanup block, parameter storage, return slot, `REAL 0.0`, `BOOL false`, դատարկ `TEXT`, `null` array | դատարկ `Main`, պարամետրեր, cleanup առանց crash-ի |
 | 2 | Scalar արտահայտություններ և `LET` | `Number`, `Boolean`, `Variable`, `Unary`, `Binary`, scalar `LET`, scalar `RETURN` | թվաբանություն, համեմատություն, `NOT`, short-circuit, early return |
 | 3 | Կառավարման հոսք | `IF`/`ELSEIF`/`ELSE`, `WHILE`, `FOR`, բոլոր `RETURN`-ները cleanup-ով | nested block-եր, դատարկ մարմիններ, դրական/բացասական `STEP` |
-| 4 | User subroutine-ներ | `CALL`, `Apply`, արգումենտների փոխանցում, forward/recursive calls, `TEXT` result ABI | recursion, mutual calls, բազմաթիվ արգումենտներ |
+| 4 | User subroutine-ներ | `CALL`, `Apply`, scalar արգումենտների փոխանցում, forward/recursive calls; `TEXT` result ABI-ն՝ հետագա `TEXT` փուլում | recursion, mutual calls, բազմաթիվ արգումենտներ, բացակայող binding-ների անվտանգ `Error` |
 | 5 | `TEXT` և builtin-ներ | literal-ի global handle, local/parameter/result ownership, `&`, համեմատություն, `Print`, `Input`, `NUM`, `STR`, `LEN` | Hello World, overwrite/self-assignment, loop-ի մեջ temporary-ներ |
 | 6 | Զանգվածներ | descriptor, `DIM`, `a[i]`, `LEN(array)`, `TEXT` array, by-reference parameter, կրկնվող `DIM` | բոլոր element type-երը, սահմանային index, array mutation |
 | 7 | Կայունացում | unsupported node-երի error path, բացակայող semantic binding-ներ, verifier, ownership-ի եզրեր | `verifyModule`, ASan/LSan, negative tests |
@@ -274,9 +274,12 @@ Frontend-ը և runtime-ը պատրաստ են backend-ի հետ ինտեգրմա
 
 M0-ն (կանաչ build/test), M1-ը (runtime ABI, `avium_text_copy_assign` և
 runtime թեստեր), M2-ի scalar մասը և Փուլ 4-ի scalar control flow-ը ավարտված են։
-Text/array storage-ը, user subroutine-ների կանչերը և `TEXT` վերադարձը դեռ
-վերադարձնում են բացահայտ `Error`։ Հաջորդը Փուլ 5-ն է՝ user subroutine-ների
-կանչերը։ `book/ch07-llvm-ir.md`-ը լրացվում է implementation-ին զուգահեռ։
+Ընթացիկ baseline-ը՝ `ctest` 8/8 (`prunus.tests`, `prunus.lli.scalar`,
+`prunus.lli.controlflow` և հինգ runtime թեստ)։ Text/array storage-ը, user
+subroutine-ների `CALL`/`Apply`-ը և `TEXT` վերադարձը դեռ վերադարձնում են
+բացահայտ `Error`։ Հաջորդը Փուլ 5-ն է՝ user subroutine-ների scalar կանչերը.
+մանրամասն պլանը՝ ստորև։ `book/ch07-llvm-ir.md`-ը լրացվում է implementation-ին
+զուգահեռ։
 
 ## Անփոփոխ նախագծային պայմանագրեր
 
@@ -428,7 +431,8 @@ condition/then/next/merge block-երով, `WHILE`-ը՝ condition/body/exit
 block-երով, իսկ `FOR`-ը՝ մեկանգամյա bounds-երով և lazy increment block-ով։
 `RETURN`-ի բոլոր ուղիները ստուգված են մեկ cleanup-ով և մեկ `ret`-ով։
 MCJIT execution թեստերը և `prunus.lli.controlflow`-ը անցնում են։
-Փուլ 1-ը փակված է. հաջորդը Փուլ 5-ն է՝ user subroutine-ների կանչերը։_
+Փուլ 1-ը փակված է. հաջորդը Փուլ 5-ն է՝ user subroutine-ների կանչերը
+(ընթացիկ բաժանմամբ՝ «Փուլ 2. User subroutine-ներ»)։_
 
 ##### Նպատակ և սահման
 
@@ -819,15 +823,580 @@ clang-format --dry-run --Werror src/*.cxx src/*.hxx tests/*.cxx tests/*.hxx \
 
 ### Փուլ 5․ user subroutine-ների կանչեր
 
-- `CALL`-ը գեներացնել որպես procedure call։ `REAL`/`BOOL` վերադարձնող `Apply`-ն
-  օգտագործում է call-ի անմիջական արդյունքը։
-- `TEXT` վերադարձնող `Apply`-ի համար caller-ը հատկացնում է դատարկ temporary
-  storage և փոխանցում այն որպես առաջին result pointer։
-- `REAL`/`BOOL` argument-ները փոխանցել արժեքով, `TEXT` argument-ները՝ storage-ի
-  հասցեով, array-ները՝ borrowed descriptor pointer-ով։
-- Callee-ն ընտրել `SemanticModel`-ի `SymbolId`-ով։
-- Թեստավորել recursive/mutual կանչերը, մի քանի argument-ը և function result-ի
-  օգտագործումը մեծ expression-ում։
+_Կարգավիճակ (2026-12-04). Սա հաջորդ փուլն է. baseline-ը՝ `ctest` 8/8։ Այս
+փուլում օգտագործվում է արդեն գոյություն ունեցող նախնական հայտարարման
+մեխանիզմը, բայց կանչերը դեռ չեն lowering-վում։_
+
+> **Անվանման մասին.** `work-plan.md`-ում սա M3-ի «calls» մասն է, իսկ
+> ընթացիկ փուլային բաժանման մեջ՝ «Փուլ 2. User subroutine-ներ»։ Նույն
+> աշխատանքն է. տարբերվում է միայն համարակալումը։
+
+#### Նպատակ և սահման
+
+Իրականացնել user subroutine-ների `CALL` (procedure) և `Apply` (function)
+lowering-ը՝ միայն **scalar** պարամետրերով և **scalar** վերադարձվող
+արժեքներով։
+
+Փուլում **ՊԱՐՏԱՎՈՐ Է** աշխատեն.
+
+- `CALL`՝ procedure կանչ, առանց արդյունքի,
+- `Apply`՝ user function կանչ `REAL` կամ `BOOL` արդյունքով,
+- արգումենտների ձախից աջ հաշվարկ,
+- scalar պարամետրերի փոխանցում արժեքով,
+- scalar return value,
+- forward, recursive և mutual կանչեր,
+- բազմաթիվ արգումենտներ,
+- կանչերի ներքին սխալների և բացակայող binding-ների անվտանգ `Error`։
+
+Փուլում **ՉԵՆ** մտնում.
+
+- `TEXT` կամ զանգված պարամետրեր և վերադարձվող արժեքներ,
+- `TEXT` result pointer-ի ABI-ի ամբողջական օգտագործումը,
+- builtin-ների (`Print`, `Input`, `NUM`, `STR`, `LEN`) lowering-ը,
+- object file, runtime link, CLI և executable,
+- parser-ի, semantic-ի կամ runtime-ի նոր լեզվական կանոններ,
+- optimization pipeline, inline, tail-call կամ debug info։
+
+`TEXT`/զանգված պարամետրերով կամ `TEXT` վերադարձով կանչը այս փուլում
+**ՊԱՐՏԱՎՈՐ Է** վերադարձնի բացահայտ `Error`, ոչ crash և ոչ կիսատ IR։
+Դա նույնպես պետք է ծածկվի բացասական թեստով, որպեսզի Phase 3-ին անցնելիս
+հին «unsupported» ճյուղը չմնա աննկատ։
+
+#### Արդեն առկա հիմքը
+
+- `declareSubroutines()`-ը բոլոր user subroutine-ների համար ստեղծում է
+  `avium.subroutine.<SymbolId>` անունով `InternalLinkage` `llvm::Function` և
+  լրացնում `_functions` քարտեզը մինչև որևէ մարմնի գեներացումը։
+- `createFunctionType()`-ը քարտեզագրում է `REAL → double`, `BOOL → i1`,
+  `TEXT → ptr`, զանգված → `ptr`, procedure → `void`, իսկ `TEXT` ֆունկցիայի
+  առաջին պարամետրը՝ caller-ի result storage։
+- `SemanticModel`-ը `Call`/`Apply` հանգույցների համար արդեն պահում է
+  callee-ի `SymbolId`-ը, իսկ `TypeCheckingPass`-ը ստուգում է կանչվողի տեսակը,
+  արգումենտների քանակը, տիպերը և արգումենտների արտահայտությունների տիպերը։
+- `FunctionFrame`-ը, entry/body/cleanup block-երը, scalar պարամետրերի slot-երը,
+  `storeParameters()`, scalar return slot-ը և `emit(Return&)`-ը արդեն կան։
+- Scalar արտահայտությունները, `IF`/`WHILE`/`FOR`-ը և short-circuit-ը
+  արդեն աշխատում են, ուստի կանչերը պետք է աշխատեն այդ բոլոր համատեքստերում։
+- `emit(Call&)`-ը և `emit(Apply&)`-ը ներկա պահին վերադարձնում են
+  `unsupportedNode`։ `declareSubroutines()`-ը դեռևս ուղղակի dereference է
+  անում `SemanticModel`-ի և `SymbolTable`-ի կապերը, իսկ `storeParameters()`-ը
+  չի ստուգում արգումենտների քանակը/տիպերը։ Այս երկուսը նույնպես պետք է
+  ամրապնդվեն «անվտանգ սխալ» պահանջի համար։
+
+#### Դիզայնի որոշումներ
+
+1. **Միայն `SymbolId`-ով lookup.** Callee-ն ընտրվում է
+   `_model.symbol(node.id())`-ով, ապա `_symbols.subroutine(id)`-ով և
+   `_functions[id]`-ով։ `Call::_callee`/`Apply::_callee` անունը օգտագործվում է
+   միայն սխալի հաղորդագրության մեջ, ոչ որոնման համար։
+2. **Մեկ ընդհանուր ենթակառուցվածք.** `CALL`-ը և `Apply`-ը պետք է
+   օգտագործեն նույն callee-resolver-ը և արգումենտների emitter-ը, որպեսզի
+   տիպերի, քանակի և սխալների կանոնները չկրկնվեն։
+3. **Ձախից աջ գնահատում.** Արգումենտները գնահատվում են հաջորդական
+   ցիկլով՝ յուրաքանչյուրի արժեքը պահելով `std::vector<llvm::Value*>`-ում։
+   `CreateCall`-ին չպետք է փոխանցել braced-init-list, որովհետև C++-ը
+   չի երաշխավորում արգումենտների գնահատման կարգը։ Արտահայտությունների
+   ամեն քայլից հետո insertion point-ը պետք է վերցվի ընթացիկ block-ից, ոչ
+   նախապես պահվածից. short-circuit-ը կարող է ստեղծել նոր block։
+4. **Scalar-only պահապան.** Resolver-ը մինչև արգումենտների գնահատումը
+   մերժում է builtin-ը, `TEXT`/զանգված պարամետրը, `TEXT` վերադարձը և
+   անհայտ/անվավեր callee-ն։ Դա կանխում է, որ caller-ը կիսատ Text/array ABI
+   գեներացնի։
+5. **`CALL`-ը՝ procedure, `Apply`-ը՝ function.** `CALL`-ը պահանջում է
+   `signature.returnType == nullptr`, `Apply`-ը՝ ոչ `nullptr`։ Հակառակ
+   դեպքը semantic-ը մերժում է, բայց codegen-ը պահպանում է պաշտպանիչ
+   `Error`-ը։ `CALL`-ի վերադարձած `void` արժեքը երբեք չի օգտագործվում։
+6. **Արդյունքը՝ անմիջական։** `REAL`/`BOOL` `Apply`-ը վերադարձնում է
+   `RValue::scalar(callInst, resultType)`, որտեղ `resultType`-ը վերցված է
+   `_model.type(node.id())`-ից և համեմատվում է signature-ի հետ։ `TEXT`
+   արդյունքը այս փուլում բացահայտ `Error` է։
+7. **Արժեքով փոխանցում.** Scalar պարամետրերը callee-ի entry-ում պահվում են
+   իր slot-ում։ Caller-ի փոփոխականի slot-ը չի փոխանցվում. caller-ի
+   արտահայտությունը load է արվում մինչև call-ը, ուստի callee-ը չի կարող
+   փոխել caller-ի scalar-ը։
+8. **Forward/recursion-ը՝ առանց հատուկ ճյուղի.** Բոլոր ֆունկցիաները
+   նախապես հայտարարված են, իսկ recursive կանչը պարզապես `CallInst` է դեպի
+   նույն `llvm::Function`-ը։ Compiler-ը չի inline անում և չի մտնում նոր
+   `emit(Subroutine&)`-ի մեջ, ուստի compile-time recursion չկա։
+9. **Անվտանգ սխալ.** Բացակայող binding-ը, ոչ-subroutine symbol-ը,
+   `_functions`-ում բացակայող function-ը, builtin-ը, role-ի անհամապատասխանությունը,
+   արգումենտների քանակը/տիպը և `TEXT`/զանգված դեպքը վերադարձնում են
+   `Error{line, message}`։ Չի օգտագործվում `report_fatal_error()` կամ
+   `abort()`։
+10. **`CALL`-ի շարահյուսությունը չի փոխվում.** Օգտագործվում է
+    `CALL f a, b` ձևը՝ ըստ `specs/99-syntax.md`-ի։ `CALL f(a, b)`-ն
+    ներկա parser-ով փակագծերի/խմբավորման հարց է և այս փուլի պահանջ չէ. թեստերը
+    գրվում են կանոնական ձևով։
+
+#### Իրականացման քայլերը
+
+##### Քայլ 0. Baseline, թեստային harness և ծրագրի քարտեզ
+
+Տևողությունը՝ ~0.5 օր։
+
+- Ստուգել մաքուր `cmake --build build` և `ctest --test-dir build --output-on-failure`
+  baseline-ը (ներկա վիճակում՝ 8/8)։
+- Ստեղծել `tests/codegen_calls_test.cxx`՝ `[codegen-calls]` tag-ով և
+  գրանցել `tests/CMakeLists.txt`-ում։
+- `tests/test_codegen.hxx`-ում ավելացնել փոքր helper-ներ.
+  - `subroutineFunction(compiled, name)`՝ `SymbolId`-ով `llvm::Function` գտնելու,
+  - `callInstructionsIn(block)`՝ block-ի `CallInst`-երը հերթականությամբ,
+  - `firstCallTo(function)` / `findCall(compiled)` և `findApply(compiled)`՝
+    բացասական թեստերի համար AST հանգույցը գտնելու,
+  - `callsInOrder(block, {names...})`՝ ձախից աջ կարգը ստուգելու։
+- `codegen_execution_test.cxx`-ի `Jit` helper-ը ընդլայնել.
+  - 0–5 `double` արգումենտով `callReal`,
+  - `BOOL` վերադարձի և `BOOL` արգումենտի համար `callBool` կամ առանձին
+    typed helper,
+  - արգումենտների քանակին համապատասխանող ճշգրիտ function-pointer cast,
+    ոչ ավելի լայն signature-ով UB։
+- Ստեղծել `tests/calls_smoke.bas`՝ forward, recursive, mutual, բազմաարգումենտ
+  և `CALL` պարունակող ծրագիր։ Այն կգործարկվի `lli`-ով `prunus.lli.calls`
+  CTest-ով (`lli_smoke.cmake`-ի վերօգտագործմամբ)։
+
+##### Քայլ 1. Ընդհանուր callee-resolver և արգումենտների emitter
+
+Տևողությունը՝ ~1 օր։
+
+`src/ircodegen.hxx`-ում ավելացնել ներքին տիպեր/հայտարարություններ.
+
+```text
+enum class CalleeKind { Procedure, Function };
+
+struct Callee {
+    llvm::Function* function;
+    const SubroutineSymbol* symbol;
+};
+
+std::expected<Callee, Error> resolveCallee(
+    const Node& node, std::string_view name, CalleeKind kind);
+
+std::expected<std::vector<llvm::Value*>, Error> emitArguments(
+    const Node& node,
+    const std::vector<Expression::Ptr>& arguments,
+    const SubroutineSymbol& symbol);
+```
+
+`resolveCallee`-ի պարտադիր ստուգումները.
+
+1. `_model.symbol(node.id())`-ը գոյություն ունի և `UnknownSymbol` չէ,
+   հակառակ դեպքում՝ `"missing callee binding for '<name>'"`։
+2. `_symbols.subroutine(id)`-ը `nullptr` չէ, հակառակ դեպքում՝
+   `"callee '<name>' is not a subroutine"`։
+3. `symbol->builtin == false`, հակառակ դեպքում՝
+   `"built-in subroutine calls are not implemented yet"`։
+4. `_functions.find(id)`-ը գտնվել է, հակառակ դեպքում՝
+   `"callee '<name>' was not declared as a function"`։
+5. `CalleeKind::Procedure`-ի դեպքում `returnType == nullptr`, իսկ
+   `CalleeKind::Function`-ի դեպքում՝ ոչ `nullptr`։
+6. `returnType == nullptr` կամ `returnType->_name != Text`։
+7. Բոլոր պարամետրերը ոչ `nullptr` են, ոչ զանգված և ոչ `TEXT`։
+8. Ընտրված `llvm::Function`-ի `getFunctionType()`-ը համապատասխանում է
+   `createFunctionType(symbol->signature)`-ին. անհամապատասխանությունը
+   ներքին `Error` է։
+
+Ներդնել նաև փոքր `validSymbolId(SymbolId)` helper (`id != UnknownSymbol &&
+id <= _symbols.size()`) և օգտագործել այն `resolveCallee`-ում,
+`declareSubroutines`-ում, `declareStorage`-ում և `storeParameters`-ում մինչև
+`_symbols.*` կանչելը։ `SymbolTable::symbolValue`-ն անվավեր ID-ի համար
+`std::out_of_range` է նետում, ուստի առանց այս ստուգման «բացակայող binding»-ը
+կդառնա uncaught exception, ոչ `Error`։ Սա ուղղակիորեն պատասխանում է
+«անվտանգ սխալ» պահանջին։
+
+`emitArguments`-ի ալգորիթմը.
+
+```cpp
+const auto expected = symbol.signature.parameters.size();
+if (arguments.size() != expected)
+    return Error{node.line, "argument count does not match the subroutine signature"};
+
+std::vector<llvm::Value*> values;
+values.reserve(expected);
+for (std::size_t i = 0; i < expected; ++i) {
+    auto value = emit(*arguments[i]);
+    if (!value)
+        return std::unexpected(std::move(value.error()));
+
+    const auto* parameter = symbol.signature.parameters[i];
+    if (!value->isScalar() || !(*value->type == *parameter))
+        return Error{arguments[i]->line, "argument type does not match the subroutine parameter"};
+    values.push_back(value->value);
+}
+return values;
+```
+
+Կարևոր է, որ `emit(*arguments[i])`-ը կանչվի ցիկլի մեջ՝ նախորդ արգումենտի
+արդյունքը հաշվարկելուց հետո, ոչ `CreateCall`-ի արգումենտների ցանկում։
+Եթե արգումենտներից մեկը short-circuit կամ `IF` է պարունակում, insertion
+point-ը կարող է փոխվել. հաջորդ արտահայտությունը գեներացվում է ընթացիկ
+block-ում, իսկ վերջնական call-ը՝ վերջին արտահայտության ավարտի block-ում։
+
+Նույն քայլում ամրապնդել `storeParameters()`-ը.
+
+- ստուգել `function->arg_size() == subroutine._parameters.size()`,
+- ամեն պարամետրի storage-ի տիպը համեմատել LLVM արգումենտի տիպի հետ
+  (`fromCerasusType(storage.type->base())`),
+- անհամապատասխանության դեպքում վերադարձնել `Error`՝ պարամետրի տողով,
+- `TEXT` return-ով ֆունկցիայի դեպքը մինչ այդ արդեն մերժվում է
+  `emit(Subroutine&)`-ում, ուստի լրացուցիչ result-ptr արգումենտի հետ
+  շփոթություն չի առաջանում։
+
+Նաև `declareSubroutines()`-ը դարձնել `std::expected<void, Error>`.
+
+- `_model.symbol(subroutine->id())`-ի բացակայությունը կամ `UnknownSymbol`-ը՝
+  `Error`,
+- `_symbols.subroutine(id) == nullptr`-ը՝ `Error`,
+- `subroutineSymbol.id`-ով duplicate `_functions.emplace`-ը՝ `Error`,
+- `generate()`-ում արդյունքը propagate անել մինչև `emitSubroutines()`։
+
+##### Քայլ 2. `CALL`՝ procedure կանչ
+
+Տևողությունը՝ ~1 օր։
+
+`emit(Call&)`-ը.
+
+```cpp
+auto callee = resolveCallee(node, node._callee, CalleeKind::Procedure);
+if (!callee)
+    return std::unexpected(std::move(callee.error()));
+
+auto arguments = emitArguments(node, node._arguments, *callee->symbol);
+if (!arguments)
+    return std::unexpected(std::move(arguments.error()));
+
+_builder.CreateCall(callee->function, *arguments);
+return {};
+```
+
+Պահանջներ.
+
+- `CALL`-ը արդյունք չի վերադարձնում և չի օգտագործում `CallInst`-ի
+  return արժեքը։
+- Դատարկ արգումենտների ցանկը վավեր է (`CALL One`)։
+- Բազմաթիվ արգումենտները փոխանցվում են ըստ signature-ի հերթականության։
+- `CALL`-ը կարող է լինել `IF`-ի, `WHILE`-ի և `FOR`-ի մարմնում, ինչպես նաև
+  այդ կառուցվածքների ներսում գտնվող հաջորդական հրամանների մեջ։
+- `CALL`-ից հետո insertion point-ը մնում է նույն block-ում. հաջորդ հրամանը
+  գեներացվում է սովորական կարգով։
+- Procedure-ի `RETURN` չկա semantic-ի շնորհիվ. codegen-ը չի ավելացնում
+  արհեստական return արժեք։
+
+Թեստեր.
+
+- կանչը թիրախավորում է ճիշտ `avium.subroutine.<id>`-ն,
+- `CallInst`-ը `void` է, արգումենտների քանակը և տիպերը ճիշտ են,
+- դատարկ, մեկ, երեք և հինգ արգումենտ,
+- `CALL` nested `IF`/`WHILE`/`FOR`-ում,
+- `CALL`՝ որպես մեկ այլ կանչի արգումենտ չի թույլատրվում լեզվով
+  (`CALL`-ը statement է, ոչ expression), ուստի այդպիսի թեստ չի գրվում։
+
+##### Քայլ 3. `Apply`՝ scalar user function կանչ
+
+Տևողությունը՝ ~1 օր։
+
+`emit(Apply&)`-ը.
+
+```cpp
+auto callee = resolveCallee(node, node._callee, CalleeKind::Function);
+if (!callee)
+    return std::unexpected(std::move(callee.error()));
+
+const auto* resultType = _model.type(node.id());
+if (resultType == nullptr)
+    return Error{node.line, "missing result type for a function call"};
+if (resultType->isArray())
+    return Error{node.line, "array-returning calls are not supported"};
+if (resultType->base()._name == ScalarType::Name::Text)
+    return Error{node.line, "TEXT-returning calls are not supported in this phase"};
+if (!(*resultType == *callee->symbol->signature.returnType))
+    return Error{node.line, "call result type does not match the subroutine signature"};
+
+auto arguments = emitArguments(node, node._arguments, *callee->symbol);
+if (!arguments)
+    return std::unexpected(std::move(arguments.error()));
+
+auto* call = _builder.CreateCall(callee->function, *arguments);
+if (call->getType() != fromCerasusType(resultType->base()))
+    return Error{node.line, "function call produced an unexpected LLVM type"};
+
+return RValue::scalar(call, resultType);
+```
+
+Պահանջներ.
+
+- `REAL` ֆունկցիան վերադարձնում է `double`, `BOOL`-ը՝ `i1`։
+- Արդյունքը կարող է օգտագործվել `LET`-ի աջ կողմում, `RETURN`-ում, `IF`/
+  `WHILE` պայմանում, թվաբանական/համեմատական արտահայտությունում և որպես
+  մեկ այլ կանչի արգումենտ։
+- Nested `Apply`-ը գնահատվում է ձախից աջ. օրինակ
+  `Add(Mul(2, 3), 4)`-ում նախ `Mul`, ապա `Add`։
+- `TEXT` արդյունքը, զանգվածը և procedure-ն որպես expression՝ բացահայտ
+  `Error`։
+- Արդյունքի տիպը վերցվում է `SemanticModel`-ից, ոչ AST-ից նորից
+  հաշվարկվում. codegen-ը չի կրկնում type checking-ը։
+
+Թեստեր.
+
+- `REAL` և `BOOL` վերադարձ,
+- դատարկ արգումենտներ (`Zero()`),
+- մեկ և բազմաթիվ արգումենտներ,
+- nested `Apply` և արդյունքի օգտագործում մեծ արտահայտության մեջ,
+- `RETURN F(x)`՝ early return-ի և cleanup-ի հետ,
+- `IF F(x) THEN` և `WHILE F(x)` պայմաններ,
+- `LET y = F(x) + G(z)`։
+- Scalar-ի արժեքով փոխանցումը՝ `Bump(x)`-ը փոխում է իր լոկալ `x`-ը, բայց
+  caller-ի `x`-ը մնում է նույնը. JIT օրինակ՝ `RETURN x * 100 + Bump(x)`
+  `x = 5`-ի դեպքում պետք է տա `506`, ոչ `606`։
+
+##### Քայլ 4. Ձախից աջ կարգ և բազմաթիվ արգումենտներ
+
+Տևողությունը՝ ~0.5 օր։
+
+- Structural թեստ՝ `LET result = Combine(First(1), Second(2), Third(3))`։
+  Ստուգել, որ IR-ում `First`-ի call-ը նախորդում է `Second`-ին, `Second`-ը՝
+  `Third`-ին, և միայն հետո է `Combine`-ը. ստուգումը՝ block-ի `CallInst`
+  հերթականությամբ, ոչ մեծ snapshot-ով։
+- Նույնը՝ `CALL Procedure First(1), Second(2)` ձևով. argument call-երը
+  պետք է լինեն ձախից աջ, ապա procedure call-ը։
+- 3, 4 և 5 արգումենտով ֆունկցիաների համար JIT թեստեր՝ ճշգրիտ
+  function-pointer cast-ով։
+- Short-circuit-ի հետ փոխազդեցություն՝ `IF flag AND F() THEN ...`-ում
+  `F`-ի call-ը պետք է լինի աջ օպերանդի block-ում և կատարվի միայն
+  `flag == TRUE` դեպքում։ Ստուգել CFG-ը (false edge-ը՝ ուղիղ merge,
+  աջ օպերանդի block-ը՝ միայն ձախը true լինելու դեպքում), ոչ IR-ից
+  call-ի բացակայությունը. codegen-ը աջ block-ը գեներացնում է նաև
+  constant false-ի դեպքում։ Նույն ձևով՝ `flag OR F()`։
+- Արգումենտը կարող է լինել `AND`/`OR` արտահայտություն, որը ներսում
+  block է ստեղծում. համոզվել, որ վերջնական `CreateCall`-ը տեղադրվում է
+  ճիշտ merge block-ում։
+
+##### Քայլ 5. Forward, recursive և mutual calls
+
+Տևողությունը՝ ~1–1.5 օր։
+
+Այս քայլում նոր lowering չի ավելանում. միայն ապացուցվում է, որ նախնական
+հայտարարումը և `_functions` քարտեզը բավարար են։
+
+Թեստային ծրագրեր.
+
+- **Forward:** `Main`-ը կանչում է `Helper`-ին, որը սահմանված է `Main`-ից հետո։
+- **Recursive:** `Fact(n)`, `Fib(n)` կամ `SumTo(n)`՝ բազային դեպքով և
+  սահմանափակ մուտքով։
+- **Mutual:** `IsEven(n)` ↔ `IsOdd(n)`՝ փոխադարձ կանչերով։
+- **Recursive with multiple args:** `Power(base, exponent)` կամ
+  `Gcd(x, y)`-ի recursive տարբերակ։
+- **Interconnected:** `Main`/`Run`-ը կանչում է մի քանի ֆունկցիա, որոնք
+  իրար են կանչում. օրինակ `Sum3(Gcd(18, 192), Fact(5), 1)`։
+
+Ստուգումներ.
+
+- ամեն կանչ թիրախավորում է ճիշտ `avium.subroutine.<SymbolId>`-ն,
+- recursive call-ը չի առաջացնում compile-time անվերջ ռեկուրսիա,
+- mutual call-երի երկու ուղղություններն էլ գեներացված են,
+- JIT արդյունքները ճիշտ են (`Fact(5) == 120`, `Gcd(18, 192) == 6`,
+  `IsEven(10) == TRUE`, `IsOdd(10) == FALSE` և այլն),
+- module-ը անցնում է `verifyModule`-ով,
+- `lli` smoke-ը (`prunus.lli.calls`) ավարտվում է առանց սխալի։
+
+##### Քայլ 6. Կանչերի սխալներ և բացակայող binding-ներ
+
+Տևողությունը՝ ~1 օր։
+
+Բացասական թեստերը գրվում են `[codegen-calls]` tag-ով և ստուգում են
+`Error`-ի տողը/հաղորդագրությունը, ոչ crash-ը։ Քանի որ semantic-ը
+նորմալ ծրագրում բացառում է այս դեպքերը, թեստերում `SemanticModel`-ը
+կարող է միտումնավոր վերակապվել (`bind`) կամ տիպը՝ փոխվել։
+
+Պարտադիր դեպքեր.
+
+1. `Call`/`Apply` հանգույցի binding-ը բացակայում է (`UnknownSymbol`)՝
+   `"missing callee binding"`։
+2. Binding-ը ցույց է տալիս ոչ-subroutine symbol-ի (օրինակ՝ փոփոխականի)՝
+   `"not a subroutine"`։
+3. Binding-ը ցույց է տալիս գոյություն չունեցող/սահմանազատված SymbolId-ի
+   (`id > _symbols.size()`)՝ `Error`, ոչ `std::out_of_range` exception։
+4. Binding-ը ցույց է տալիս գոյություն ունեցող subroutine-ի, որը
+   `_functions`-ում չկա (օրինակ՝ builtin կամ ծրագրից դուրս symbol)՝
+   `"was not declared as a function"`։
+5. `CALL`-ը ցույց է տալիս function-ի, կամ `Apply`-ը՝ procedure-ի՝
+   role-ի `Error`։
+6. `CALL`/`Apply`-ը ցույց է տալիս builtin-ի (`Print`, `Input`, `NUM`, `STR`,
+   `LEN`)՝ `"built-in ... not implemented yet"`։ Սա միաժամանակ ստուգում է,
+   որ Phase 2-ը չի փորձում կիսատ builtin lowering։
+7. `TEXT` վերադարձնող user function-ի կանչ կամ `TEXT` պարամետրով
+   subroutine-ի կանչ՝ բացահայտ `Error` (և՛ `emit(Subroutine&)`-ի, և՛
+   resolver-ի ուղիներով)։
+8. Արգումենտների քանակի անհամապատասխանություն՝ պաշտպանիչ `Error`
+   (կարելի է կառուցել AST-ը ձեռքով կամ ստուգել `emitArguments`-ի
+   պայմանագրով)։
+9. Արգումենտի տիպի անհամապատասխանություն՝ `SemanticModel`-ում արգումենտի
+   տիպը միտումնավոր փոխելով՝ `Error`՝ արգումենտի տողով։
+10. Subroutine-ի binding-ի բացակայություն `declareSubroutines()`-ում՝
+    `Error`, ոչ dereference/crash։ Սա նոր hardening-ի առանձին թեստ է։
+11. Ձախողումից հետո `_builder`-ի insertion point-ը մաքրվում է, և
+    `generate()`-ը չի վերադարձնում կիսատ module։ Սա արդեն ընդհանուր
+    `generate()`-ի պատասխանատվությունն է, բայց պետք է ստուգվի նոր
+    ձախողման ուղիներով։
+
+Պարտադիր չէ այս փուլում ստուգել լեզվական ախտորոշումները (`CALL` ֆունկցիայի,
+սխալ քանակի արգումենտ և այլն). դրանք արդեն `semantic_test.cxx`-ում են։
+Codegen-ի թեստերը ստուգում են միայն ներքին պայմանագրի խախտման անվտանգ
+արձագանքը։
+
+##### Քայլ 7. Փաստաթղթեր, սպեցիֆիկացիաներ և վերջնական ստուգում
+
+Տևողությունը՝ ~1 օր։
+
+- `specs/10-ircodegen-spec.md`-ում թարմացնել.
+  - կարգավիճակը՝ «մասնակի (scalar control flow + user calls)»,
+  - աղյուսակ 8-ում `Call`/`Apply`-ի կարգավիճակը՝ «Իրականացված (scalar user)»,
+  - բաժին 14-ում նշել scalar-only սահմանը,
+  - 17.2-ի Calls տողը՝ իրականացված թեստերով,
+  - 18-րդ բաժնի «Իրականացված»/«ՆԱԽԱՏԵՍՎԱԾ» ցանկերը,
+  - 20-րդ բաժնում ավելացնել կանչերի scalar-փուլի որոշումը, եթե անհրաժեշտ է։
+- `specs/README.md`-ում CodeGen-ի ընթացիկ վիճակը դարձնել
+  «Մասնակի (scalar control flow + user calls)»։
+- `work-plan.md`-ում փակել M3-ի կանչերի կետերը և թարմացնել «Հաջորդ քայլը»։
+- `ir-codegen-plan.md`-ի «Ներկա վիճակը» և այս բաժնի կարգավիճակը՝
+  փաստացի արդյունքով։
+- `AGENTS.md`-ի «Codegen currently supports ...» նկարագրությանը ավելացնել
+  user scalar calls, նշելով, որ text/array-ը դեռ բաց է։
+- `book/ch07-llvm-ir.md`-ում ավելացնել «User subroutine-ների կանչերը»
+  բաժինը՝ իրական IR հատվածներով.
+  - `avium.subroutine.<id>` նախնական հայտարարումը,
+  - `CALL`-ի void call-ը,
+  - `Apply`-ի scalar արդյունքը,
+  - recursive/mutual call-երի CFG-ը,
+  - left-to-right արգումենտների հերթականությունը,
+  - բացահայտ `Error`-ի սահմանը (Text/array/builtin)։
+- Գործարկել.
+  - `cmake --build build`,
+  - `ctest --test-dir build --output-on-failure`,
+  - `./build/tests/prunus-tests "[codegen-calls]"`,
+  - `./build/tests/prunus-tests "[codegen-execution]"`,
+  - `clang-format --dry-run --Werror src/*.cxx src/*.hxx tests/*.cxx tests/*.hxx runtime/src/*.c runtime/src/*.h runtime/include/*.h`։
+
+#### Փոփոխվող ֆայլերը
+
+| Ֆայլ | Փոփոխություն |
+|---|---|
+| `src/ircodegen.hxx` | `Callee`/`CalleeKind`, resolver-ի և `emitArguments`-ի հայտարարություններ, `declareSubroutines`-ի `expected` վերադարձ |
+| `src/ircodegen.cxx` | resolver, արգումենտների ձախից աջ emitter, `emit(Call&)`, `emit(Apply&)`, `storeParameters`/`declareSubroutines` hardening |
+| `tests/test_codegen.hxx` | AST հանգույց գտնելու, call-երի հերթականությունը և function lookup-ը ստուգող helper-ներ |
+| `tests/codegen_calls_test.cxx` | նոր structural և negative թեստեր |
+| `tests/codegen_execution_test.cxx` | `Jit` helper-ի ընդլայնում, recursion/mutual/multi-arg execution թեստեր |
+| `tests/ircodegen_test.cxx` | «unsupported Call» թեստի փոխարինում մեկ այլ դեռ unsupported հանգույցով (օրինակ՝ `TEXT` DIM) |
+| `tests/calls_smoke.bas` | նոր `lli` smoke ծրագիր |
+| `tests/CMakeLists.txt` | նոր test file և `prunus.lli.calls` CTest |
+| `specs/10-ircodegen-spec.md` | կարգավիճակ, lowering աղյուսակ, test matrix, current state |
+| `specs/README.md` | CodeGen-ի ընթացիկ վիճակ |
+| `work-plan.md` | M3-ի կանչերի կետերի փակում և հաջորդ քայլ |
+| `ir-codegen-plan.md` | այս պլանի կարգավիճակի թարմացում |
+| `AGENTS.md` | codegen-ի հնարավորությունների նկարագրություն |
+| `book/ch07-llvm-ir.md` | user call-երի բաժինը՝ իրական IR-ով |
+
+`runtime/`, `src/parser.cxx`, `src/typechecking.cxx` և `src/symbols.*` այս
+փուլում **ՉՊԵՏՔ Է** փոխվեն, բացառությամբ այն դեպքերի, երբ թեստը բացահայտի
+իրական թերություն։ Կանչերի լեզվական վավերությունը մնում է semantic-ի
+պատասխանատվությունը։
+
+#### Թեստերի մատրից
+
+| Մակարդակ | Ինչ է ստուգվում | Ֆայլ |
+|---|---|---|
+| Structural | callee-ի `SymbolId`-ով ընտրություն, function signature, `CALL`-ի void լինելը, արգումենտների քանակ/տիպ | `codegen_calls_test.cxx` |
+| Structural | արգումենտների ձախից աջ հերթականությունը, nested call-երի block-երը | `codegen_calls_test.cxx` |
+| Structural | forward/recursive/mutual call-երի թիրախները | `codegen_calls_test.cxx` |
+| Execution | `REAL`/`BOOL` արդյունքներ, 0–5 արգումենտ, nested արտահայտություններ | `codegen_execution_test.cxx` |
+| Execution | `Fact`, `Fib`/`SumTo`, `Gcd`, `IsEven`/`IsOdd`, `Sum3` | `codegen_execution_test.cxx` |
+| Negative | missing binding, ոչ-subroutine, `_functions`-ում բացակայող, builtin, role, `TEXT`/զանգված, քանակ/տիպ, subroutine binding | `codegen_calls_test.cxx` |
+| `lli` smoke | forward/recursive/mutual/`CALL` ծրագրի վավեր IR և կատարում | `prunus.lli.calls` |
+| Regression | scalar/control-flow baseline-ը չի կոտրվում | գործող 8 թեստերը |
+
+Մեծ IR snapshot-ներ **ՉՊԵՏՔ Է** օգտագործվեն. բավարար են `verifyModule`-ը,
+`CallInst`-ի թիրախը/տիպը, block-երի հաջորդականությունը և JIT արժեքները։
+
+#### Ընդունման չափանիշ
+
+1. `CALL`-ը գեներացնում է procedure call՝ առանց արդյունքի, ճիշտ
+   `avium.subroutine.<SymbolId>` թիրախով։
+2. `Apply`-ը `REAL`/`BOOL` user function-ի համար վերադարձնում է ճիշտ scalar
+   արժեք և կարող է օգտագործվել ցանկացած scalar արտահայտությունում։
+3. Արգումենտները հաշվարկվում են ձախից աջ, և դա ստուգված է structural
+   թեստով. բազմաթիվ արգումենտները՝ 0–5 և ավելի, աշխատում են։
+4. Scalar պարամետրերը փոխանցվում են արժեքով. callee-ն չի փոխում caller-ի
+   փոփոխականը։
+5. Forward, recursive և mutual կանչերը գեներացնում և կատարում են ճիշտ
+   արդյունք։
+6. Բացակայող binding-ը, builtin-ը, `TEXT`/զանգված դեպքը, role-ի և
+   քանակ/տիպի անհամապատասխանությունը վերադարձնում են `Error`՝ առանց
+   crash-ի և առանց invalid module-ի։
+7. Առնվազն մեկ «փոխկապակցված scalar ենթածրագրեր» ծրագիր (օրինակ՝
+   `Gcd`, `Fact`, `IsEven`/`IsOdd`, `Sum3`) գեներացվում է, անցնում
+   `verifyModule`-ով և JIT-ով տալիս է ճիշտ արժեքներ։
+8. `prunus.lli.calls`-ը անցնում է, գործող 8 թեստերը չեն կոտրվում,
+   `clang-format --dry-run --Werror`-ը մաքուր է։
+9. `specs/10-ircodegen-spec.md`, `specs/README.md`, `work-plan.md`,
+   `ir-codegen-plan.md`, `AGENTS.md` և `book/ch07`-ը համապատասխանում են
+   փաստացի վարքին։
+
+#### Ռիսկեր և մեղմացում
+
+1. **Արգումենտների պատահական վերադասավորում.** C++-ի braced-init-list-ը
+   չի երաշխավորում ձախից աջ կարգը։ Լուծում՝ հաջորդական `for` ցիկլ և
+   `values.push_back`։ Թեստ՝ `First`/`Second`/`Third` call-երի հերթականություն։
+2. **Short-circuit-ի block-երը արգումենտում.** `emit`-ից հետո insertion
+   point-ը կարող է տեղափոխվել։ Լուծում՝ ամեն արգումենտից հետո օգտագործել
+   ընթացիկ block-ը, վերջնական call-ը դնել վերջին արտահայտության ավարտի
+   block-ում։ Թեստ՝ `AND`/`OR` արգումենտ։
+3. **Կիսատ `TEXT` ABI.** `TEXT` վերադարձի result pointer-ը և `TEXT`
+   պարամետրի copy-ն պատկանում են Phase 3-ին։ Լուծում՝ resolver-ում վաղ
+   մերժում և բացասական թեստ, ոչ «աշխատող» կիսատ IR։
+4. **Builtin-ների հետ շփոթություն.** `Print`-ը և մյուսները նույն
+   `SubroutineSymbol`-ն են, բայց `_functions`-ում չեն։ Լուծում՝
+   `builtin` դրոշի առանձին ստուգում և հստակ հաղորդագրություն։
+5. **Գոյություն ունեցող թեստի կոտրվելը.** `ircodegen_test.cxx`-ի
+   «unsupported Call» թեստը այս փուլում կդադարի ճիշտ լինելուց։ Լուծում՝
+   այն փոխարինել դեռ unsupported `TEXT`/զանգվածային հանգույցով կամ
+   թարմացնել սպասված հաղորդագրությունը։
+6. **JIT-ի սխալ signature.** 3+ արգումենտի դեպքում սխալ function-pointer
+   cast-ը UB է։ Լուծում՝ առանձին `callReal`/`callBool` ըստ արգումենտների
+   քանակի և տիպի, կամ `llvm::FunctionType`-ից կառուցված ճշգրիտ cast։
+   `BOOL` վերադարձի/պարամետրի ABI-ն platform-կախված է, ուստի նախընտրելի է
+   structural ստուգումը կամ `BOOL`-ը `REAL`-ի փոխարկող փոքր wrapper
+   ֆունկցիան, ոչ չմշակված `bool` function-pointer cast։
+7. **Անվերջ recursion թեստում.** Բոլոր recursive թեստերը՝ բազային դեպքով
+   և փոքր մուտքով. CTest timeout՝ գործող պրակտիկայով։
+8. **Անունով lookup-ի վերադարձ.** `Call::_callee`-ն միայն հաղորդագրության
+   համար է. եթե կոդը սկսի անունով որոնել, կկոտրվի `SymbolId`-ի
+   պայմանագիրը։ Code review-ում ստուգել, որ lookup-ը միայն
+   `_model.symbol`/`_symbols.subroutine`/`_functions`-ով է։
+9. **`CALL f(a, b)` շարահյուսական շփոթություն.** Թեստերը գրել
+   `CALL f a, b` ձևով՝ ըստ `99-syntax.md`-ի. parser-ի փակագծային
+   հարցը թողնել առանձին որոշման։
+10. **`storeParameters`-ի result-ptr շփոթություն.** `TEXT` ֆունկցիան
+    ունի լրացուցիչ առաջին `ptr` պարամետր, իսկ scalar ֆունկցիան՝ ոչ։
+    Լուծում՝ `TEXT` return-ի վաղ մերժում և scalar ֆունկցիաների համար
+    `arg_size == parameters.size()` ստուգում։
+
+#### Ժամանակացույց (1–1.5 շաբաթ)
+
+| Օր | Աշխատանք |
+|---|---|
+| 1 | Baseline, harness, `calls_smoke.bas`, resolver-ի կմախք |
+| 2 | Resolver, `emitArguments`, `storeParameters`/`declareSubroutines` hardening |
+| 3 | `CALL` lowering և structural թեստեր |
+| 4 | `Apply` lowering և scalar արդյունքի թեստեր |
+| 5 | Ձախից աջ կարգ, 0–5 արգումենտ, nested արտահայտություններ |
+| 6 | Forward/recursive/mutual JIT թեստեր |
+| 7 | Բացասական/անվտանգ սխալի թեստեր |
+| 8 | Փաստաթղթեր, specs, book ch07 |
+| 9 | Ամբողջական build/ctest/format, վերջնական ուղղումներ |
+| 10 | Buffer/regression և acceptance-ի ձեռքով ստուգում |
+
+Եթե ժամկետը սեղմ է, առաջինը կարելի է թողնել 5-արգումենտից ավելի
+դեպքերի execution թեստերը, բայց `CALL`/`Apply`, ձախից աջ կարգը,
+recursion-ը և անվտանգ `Error`-ը պարտադիր են։
 
 ### Փուլ 6․ runtime, builtin-ներ և `TEXT`
 

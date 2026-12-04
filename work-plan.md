@@ -2,7 +2,7 @@
 
 _Կազմված է 2026-11-26-ին՝ `src/`, `tests/`, `runtime/`, `specs/`, `book/` և `examples/` ամբողջական վերանայումից հետո։_
 
-_Թարմացված է 2026-12-04-ին՝ կոդի և թեստերի դեմ ստուգումից հետո. `cmake --build build`-ը և `ctest`-ը (7/7) անցնում են, `clang-format --dry-run --Werror`-ը՝ առանց խախտման։ Գրքի և specs-ի կետերը այս անգամ չեն ստուգվել։_
+_Թարմացված է 2026-12-04-ին՝ կոդի և թեստերի դեմ ստուգումից հետո. `cmake --build build`-ը և `ctest`-ը (8/8) անցնում են, `clang-format --dry-run --Werror`-ը՝ առանց խախտման։ Գրքի և specs-ի կետերը այս անգամ չեն ստուգվել։_
 
 ## 1. Ընթացիկ վիճակը
 
@@ -112,17 +112,23 @@ _Կարգավիճակ (2026-12-04). Փուլը հիմնականում ավարտ
 ### M3. Control flow և user subroutine-ներ
 
 Սա Փուլ 4–5-ն է։ _Control-flow մասը (Փուլ 1) ավարտված է. բաց են user
-subroutine-ների կանչերը։_
+subroutine-ների scalar կանչերը։ Մանրամասն պլանը՝
+[`ir-codegen-plan.md`](ir-codegen-plan.md)-ի «Փուլ 5․ user subroutine-ների
+կանչեր» բաժնում։ Այս փուլում սահմանափակվում ենք scalar պարամետրերով և
+վերադարձվող արժեքներով։_
 
 - [x] `IF`/`ELSEIF`/`ELSE`՝ condition/then/next/merge block-երով. terminator-ից հետո այլևս հրաման չավելացնել։
 - [x] `WHILE`՝ condition/body/exit block-երով։
 - [x] `FOR`՝ begin/end/step-ը մեկ անգամ հաշվարկել, counter-ը՝ slot-ում, դրական/բացասական քայլի `<=`/`>=`։
-- [ ] `CALL` և `Apply`՝ `SymbolId`-ով ֆունկցիա գտնել, արգումենտների ձևը/տիպը՝ ըստ `SemanticModel`-ի։
-- [ ] Forward/recursive/mutual calls՝ արդեն հիմք կա, ավելացնել թեստեր։
-- [ ] `TEXT` վերադարձնող ֆունկցիայի result pointer-ի ABI-ն՝ caller-ի temporary slot-ով։
+- [ ] `CALL`՝ procedure կանչ, առանց արդյունքի։
+- [ ] `Apply`՝ user function կանչ, `REAL`/`BOOL` անմիջական արդյունքով։
+- [ ] Արգումենտների ձախից աջ հաշվարկ և բազմաթիվ scalar արգումենտներ։
+- [ ] Scalar պարամետրերի փոխանցում արժեքով և scalar return value։
+- [ ] Forward, recursive և mutual calls՝ արդեն իսկ նախնական հայտարարումների հիմքի վրա։
+- [ ] Կանչերի սխալների և բացակայող binding-ների անվտանգ մշակում՝ `Error`-ով, առանց crash-ի։
 - [x] `definitelyReturns`-ի հետ համաձայնեցնել codegen-ի cleanup-ը. անհասանելի հրամանները բաց թողնել։
 - [x] Թեստեր՝ nested `IF`/`WHILE`/`FOR`, դատարկ մարմիններ, early return։
-- [ ] Թեստեր՝ `Gcd`/`IsPrime` տրամաբանությունը և recursion։
+- [ ] Թեստեր՝ `Gcd`/`Fact`/`IsEven`–`IsOdd` տրամաբանությունը, recursion-ը և mutual recursion-ը։
 
 **Ընդունման չափանիշ.** Մի քանի user subroutine-ով, առանց text/array-ի ծրագիր գեներացնում և կատարում է ճիշտ արդյունք (կարելի է ստուգել IR-ի կամ test-only C wrapper-ի միջոցով)։
 
@@ -288,7 +294,7 @@ M0  Կանաչ baseline
 
 1. ✅ **M0-ը.** ուղղված է `symbols_test`-ը, terminator-ի ստուգումը, `clang-format`-ը. `ctest`-ը կանաչ է։ Մնում է դատարկ ենթածրագրի regression թեստը և Release build-ը։
 2. ✅ **M1-ի առաջին կտորը.** `avium_text_copy_assign`-ը, ABI declaration-ը և runtime թեստերը կան։
-3. ✅ **M2-ի scalar և M3-ի control-flow մասերը.** `Storage`/`RValue`, entry/body/cleanup block-երը, scalar lowering-ը և `IF`/`WHILE`/`FOR`-ը իրականացված են։ Հաջորդ քայլը՝ M3-ի user call-երը կամ M4-ի `TEXT` literal-ը։
+3. ✅ **M2-ի scalar և M3-ի control-flow մասերը.** `Storage`/`RValue`, entry/body/cleanup block-երը, scalar lowering-ը և `IF`/`WHILE`/`FOR`-ը իրականացված են։ Հաջորդ քայլը՝ M3-ի scalar user call-երը՝ ըստ `ir-codegen-plan.md`-ի Փուլ 5-ի պլանի։
 
 ## 6. Բաց հարցեր, որոնք պետք է պատասխանել մինչև M2-ը
 
