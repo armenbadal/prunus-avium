@@ -330,9 +330,27 @@ std::expected<void, Error> IRCodeGen::emit(If& node)
     return {};
 }
 
+// WHILE-ը պահում է condition-ը loop header-ում և վերահաշվարկում ամեն իտերացիայում։
 std::expected<void, Error> IRCodeGen::emit(While& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    auto* condition = createBlock("while.cond");
+    auto* body = createBlock("while.body");
+    auto* exit = createBlock("while.exit");
+    branchIfOpen(condition);
+
+    _builder.SetInsertPoint(condition);
+    auto value = emitCondition(*node._condition);
+    if( !value )
+        return std::unexpected(std::move(value.error()));
+    _builder.CreateCondBr(*value, body, exit);
+
+    _builder.SetInsertPoint(body);
+    if( auto result = emit(*node._body); !result )
+        return result;
+    branchIfOpen(condition);
+
+    _builder.SetInsertPoint(exit);
+    return {};
 }
 
 std::expected<void, Error> IRCodeGen::emit(For& node)

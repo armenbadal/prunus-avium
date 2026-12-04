@@ -35,6 +35,18 @@ const llvm::BasicBlock* soleSuccessor(const llvm::BasicBlock& block)
     return targets.front();
 }
 
+const llvm::BasicBlock* bodyBlock(const llvm::Function& function)
+{
+    REQUIRE(function.size() >= 2);
+    return &*std::next(function.begin());
+}
+
+const llvm::BasicBlock* cleanupBlock(const llvm::Function& function)
+{
+    REQUIRE(function.size() >= 3);
+    return &*std::next(std::next(function.begin()));
+}
+
 const llvm::Function* subroutine(const Compiled& compiled, std::string_view name)
 {
     const auto symbol = compiled.symbols.lookupSubroutine(name);
@@ -244,4 +256,130 @@ TEST_CASE("IR code generator skips code after an all-return IF", "[ircodegen][co
             merge = &block;
     REQUIRE(merge != nullptr);
     CHECK(merge->size() == 1);
+}
+
+TEST_CASE("IR code generator lowers a simple WHILE", "[ircodegen][codegen-controlflow]")
+{
+    auto compiled = compileSource(
+        "SUB Main\n"
+        "DIM flag AS BOOL\n"
+        "WHILE flag\n"
+        "LET flag = FALSE\n"
+        "END WHILE\n"
+        "LET flag = TRUE\n"
+        "END SUB\n");
+    const auto* function = mainFunction(compiled);
+    REQUIRE(function != nullptr);
+
+    const auto* condition = soleSuccessor(*bodyBlock(*function));
+    REQUIRE(llvm::isa<llvm::CondBrInst>(condition->getTerminator()));
+    const auto targets = successors(*condition);
+    REQUIRE(targets.size() == 2);
+    const auto* loopBody = targets[0];
+    const auto* exit = targets[1];
+
+    CHECK(soleSuccessor(*loopBody) == condition);
+    CHECK(soleSuccessor(*exit) == cleanupBlock(*function));
+    CHECK(!loadsIn(*condition).empty());
+    CHECK(!storesIn(*exit).empty());
+}
+
+TEST_CASE("IR code generator keeps nested WHILE blocks separate", "[ircodegen][codegen-controlflow]")
+{
+    auto compiled = compileSource(
+        "SUB Main\n"
+        "DIM outer AS BOOL\n"
+        "DIM inner AS BOOL\n"
+        "WHILE outer\n"
+        "WHILE inner\n"
+        "LET inner = FALSE\n"
+        "END WHILE\n"
+        "LET outer = FALSE\n"
+        "END WHILE\n"
+        "END SUB\n");
+    const auto* function = mainFunction(compiled);
+    REQUIRE(function != nullptr);
+
+    const auto* outerCondition = soleSuccessor(*bodyBlock(*function));
+    const auto outerTargets = successors(*outerCondition);
+    REQUIRE(outerTargets.size() == 2);
+    const auto* outerBody = outerTargets[0];
+    const auto* outerExit = outerTargets[1];
+
+    const auto* innerCondition = soleSuccessor(*outerBody);
+    const auto innerTargets = successors(*innerCondition);
+    REQUIRE(innerTargets.size() == 2);
+    const auto* innerBody = innerTargets[0];
+    const auto* innerExit = innerTargets[1];
+
+    CHECK(soleSuccessor(*innerBody) == innerCondition);
+    CHECK(soleSuccessor(*innerExit) == outerCondition);
+    CHECK(soleSuccessor(*outerExit) == cleanupBlock(*function));
+}
+
+TEST_CASE("IR code generator branches WHILE RETURN through cleanup", "[ircodegen][codegen-controlflow]")
+{
+    auto compiled = compileSource(
+        "SUB Find(flag AS BOOL) AS REAL\n"
+        "WHILE flag\n"
+        "RETURN 1\n"
+        "END WHILE\n"
+        "RETURN 2\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "END SUB\n");
+    const auto* function = subroutine(compiled, "Find");
+    const auto* condition = soleSuccessor(*bodyBlock(*function));
+    const auto targets = successors(*condition);
+    REQUIRE(targets.size() == 2);
+    const auto* loopBody = targets[0];
+    const auto* exit = targets[1];
+
+    CHECK(returnCount(*function) == 1);
+    CHECK(soleSuccessor(*loopBody) == cleanupBlock(*function));
+    CHECK(soleSuccessor(*exit) == cleanupBlock(*function));
+}
+
+TEST_CASE("IR code generator handles an empty WHILE body", "[ircodegen][codegen-controlflow]")
+{
+    auto compiled = compileSource(
+        "SUB Main\n"
+        "DIM flag AS BOOL\n"
+        "WHILE flag\n"
+        "END WHILE\n"
+        "END SUB\n");
+    const auto* function = mainFunction(compiled);
+    REQUIRE(function != nullptr);
+
+    const auto* condition = soleSuccessor(*bodyBlock(*function));
+    const auto targets = successors(*condition);
+    REQUIRE(targets.size() == 2);
+    CHECK(soleSuccessor(*targets[0]) == condition);
+    CHECK(soleSuccessor(*targets[1]) == cleanupBlock(*function));
+}
+
+TEST_CASE("IR code generator recalculates a short-circuit WHILE condition", "[ircodegen][codegen-controlflow]")
+{
+    auto compiled = compileSource(
+        "SUB Main\n"
+        "DIM flag AS BOOL\n"
+        "WHILE flag AND TRUE\n"
+        "LET flag = FALSE\n"
+        "END WHILE\n"
+        "END SUB\n");
+    const auto* function = mainFunction(compiled);
+    REQUIRE(function != nullptr);
+
+    const auto* conditionEntry = soleSuccessor(*bodyBlock(*function));
+    const auto entryTargets = successors(*conditionEntry);
+    REQUIRE(entryTargets.size() == 2);
+    const auto* rightHandSide = entryTargets[0];
+    const auto* conditionEnd = entryTargets[1];
+    CHECK(soleSuccessor(*rightHandSide) == conditionEnd);
+    REQUIRE(llvm::isa<llvm::CondBrInst>(conditionEnd->getTerminator()));
+
+    const auto branchTargets = successors(*conditionEnd);
+    REQUIRE(branchTargets.size() == 2);
+    CHECK(soleSuccessor(*branchTargets[0]) == conditionEntry);
+    CHECK(soleSuccessor(*branchTargets[1]) == cleanupBlock(*function));
 }
