@@ -427,7 +427,7 @@ std::expected<void, Error> IRCodeGen::emit(For& node)
 // CALL-ը գեներացնում է procedure call՝ արգումենտները ձախից աջ հաշվարկելով։
 std::expected<void, Error> IRCodeGen::emit(Call& node)
 {
-    auto callee = resolveCallee(node, node._callee, CalleeKind::Procedure);
+    auto callee = resolveCallee(node, node._callee);
     if( !callee )
         return std::unexpected(std::move(callee.error()));
 
@@ -478,9 +478,29 @@ std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Expression& expression)
     }
 }
 
+// Apply-ը user function-ից ստանում է անմիջական scalar արժեք։
 std::expected<IRCodeGen::RValue, Error> IRCodeGen::emit(Apply& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    auto callee = resolveCallee(node, node._callee);
+    if( !callee )
+        return std::unexpected(std::move(callee.error()));
+
+    const auto* resultType = _model.type(node.id());
+    if( resultType == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires a function call result type"});
+    if( resultType->isArray() )
+        return std::unexpected(Error{node.line, "IR code generation does not support array-returning calls yet"});
+    if( resultType->base()._name == ScalarType::Name::Text )
+        return std::unexpected(Error{node.line, "IR code generation does not support TEXT-returning calls yet"});
+
+    auto arguments = emitArguments(node, node._arguments, *callee->symbol);
+    if( !arguments )
+        return std::unexpected(std::move(arguments.error()));
+
+    auto* call = _builder.CreateCall(callee->function, *arguments);
+    if( call->getType() != fromCerasusType(resultType->base()) )
+        return std::unexpected(Error{node.line, "IR code generation produced an unexpected function result type"});
+    return RValue::scalar(call, resultType);
 }
 
 // Թվաբանություն, համեմատություն և կարճ հաշվարկման տրամաբանություն։
@@ -787,13 +807,9 @@ std::expected<void, Error> IRCodeGen::storeParameters(const Subroutine& subrouti
         auto storage = _frame->storage.find(*symbolId);
         if( storage == _frame->storage.end() )
             return std::unexpected(Error{parameter.line, "IR code generation requires parameter storage"});
-        if( storage->second.type == nullptr || storage->second.type->isArray() || storage->second.type->base()._name == ScalarType::Name::Text )
-            return std::unexpected(Error{parameter.line, "IR code generation supports only scalar parameters in this phase"});
 
-        auto* argument = _frame->function->getArg(static_cast<unsigned>(i));
-        if( argument->getType() != fromCerasusType(storage->second.type->base()) )
-            return std::unexpected(Error{parameter.line, "IR code generation requires a matching parameter type"});
-        _builder.CreateStore(argument, storage->second.slot);
+        // Տիպերի համապատասխանությունը ստուգել է semantic-ը. այստեղ միայն պահում ենք արգումենտը։
+        _builder.CreateStore(_frame->function->getArg(static_cast<unsigned>(i)), storage->second.slot);
     }
     return {};
 }
@@ -839,7 +855,9 @@ bool IRCodeGen::validSymbolId(SymbolId symbol) const
 }
 
 // Կանչվողը որոշվում է միայն SemanticModel-ի SymbolId-ով, ոչ անունով։
-std::expected<IRCodeGen::Callee, Error> IRCodeGen::resolveCallee(const Node& node, std::string_view name, CalleeKind kind) const
+// Լեզվական role/type ստուգումները semantic-ի պատասխանատվությունն են.
+// այստեղ մնում են միայն phase-ի և ներքին անվտանգության պաշտպանիչները։
+std::expected<IRCodeGen::Callee, Error> IRCodeGen::resolveCallee(const Node& node, std::string_view name) const
 {
     const auto symbolId = _model.symbol(node.id());
     if( !symbolId || !validSymbolId(*symbolId) )
@@ -855,12 +873,7 @@ std::expected<IRCodeGen::Callee, Error> IRCodeGen::resolveCallee(const Node& nod
     if( function == _functions.end() )
         return std::unexpected(Error{node.line, "IR code generation did not declare the callee function for '" + std::string{name} + "'"});
 
-    const auto returnsValue = symbol->signature.returnType != nullptr;
-    if( kind == CalleeKind::Procedure && returnsValue )
-        return std::unexpected(Error{node.line, "IR code generation requires a procedure callee"});
-    if( kind == CalleeKind::Function && !returnsValue )
-        return std::unexpected(Error{node.line, "IR code generation requires a function callee"});
-    if( returnsValue && symbol->signature.returnType->_name == ScalarType::Name::Text )
+    if( symbol->signature.returnType != nullptr && symbol->signature.returnType->_name == ScalarType::Name::Text )
         return std::unexpected(Error{node.line, "IR code generation does not support TEXT-returning calls yet"});
 
     for( const auto* parameter : symbol->signature.parameters ) {
@@ -870,31 +883,22 @@ std::expected<IRCodeGen::Callee, Error> IRCodeGen::resolveCallee(const Node& nod
             return std::unexpected(Error{node.line, "IR code generation supports only scalar call parameters in this phase"});
     }
 
-    if( function->second->getFunctionType() != createFunctionType(symbol->signature) )
-        return std::unexpected(Error{node.line, "IR code generation found a mismatched callee signature"});
-
     return Callee{function->second, symbol};
 }
 
 // Արգումենտները գնահատվում են ցիկլով՝ ձախից աջ, իսկ call-ը ստեղծվում է ավելի ուշ։
+// Քանակը/տիպերը ստուգել է semantic-ը. այստեղ չենք կրկնում լեզվական type checking-ը։
 std::expected<std::vector<llvm::Value*>, Error> IRCodeGen::emitArguments(const Node& node, const std::vector<Expression::Ptr>& arguments, const SubroutineSymbol& symbol)
 {
-    const auto& parameters = symbol.signature.parameters;
-    if( arguments.size() != parameters.size() )
+    if( arguments.size() != symbol.signature.parameters.size() )
         return std::unexpected(Error{node.line, "IR code generation requires a matching number of call arguments"});
 
     std::vector<llvm::Value*> values;
-    values.reserve(parameters.size());
-    for( std::size_t i = 0; i < parameters.size(); ++i ) {
-        const auto* parameter = parameters[i];
-        if( parameter == nullptr )
-            return std::unexpected(Error{node.line, "IR code generation requires complete call parameters"});
-
-        auto value = emit(*arguments[i]);
+    values.reserve(arguments.size());
+    for( const auto& argument : arguments ) {
+        auto value = emit(*argument);
         if( !value )
             return std::unexpected(std::move(value.error()));
-        if( !value->isScalar() || !(*value->type == *parameter) )
-            return std::unexpected(Error{arguments[i]->line, "IR code generation requires a matching scalar call argument"});
         values.push_back(value->value);
     }
     return values;

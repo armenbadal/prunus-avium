@@ -108,6 +108,71 @@ TEST_CASE("CALL works inside nested control flow", "[codegen-calls]")
         CHECK(call->getCalledFunction() == note);
 }
 
+TEST_CASE("Apply emits a scalar REAL function call", "[codegen-calls]")
+{
+    auto compiled = compileSource(
+        "SUB Add(a AS REAL, b AS REAL) AS REAL\n"
+        "RETURN a + b\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "DIM x AS REAL\n"
+        "LET x = Add(1, 2)\n"
+        "END SUB\n");
+
+    const auto* add = subroutineFunction(compiled, "Add");
+    const auto* main = mainFunction(compiled);
+    const auto* call = firstCallTo(*main, *add);
+    REQUIRE(call != nullptr);
+    CHECK(call->getType()->isDoubleTy());
+    REQUIRE(call->arg_size() == 2);
+    CHECK(callInstructionsIn(*main).size() == 1);
+}
+
+TEST_CASE("Apply emits a scalar BOOL function call", "[codegen-calls]")
+{
+    auto compiled = compileSource(
+        "SUB IsPositive(x AS REAL) AS BOOL\n"
+        "IF x > 0 THEN\n"
+        "RETURN TRUE\n"
+        "END IF\n"
+        "RETURN FALSE\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "DIM flag AS BOOL\n"
+        "LET flag = IsPositive(1)\n"
+        "END SUB\n");
+
+    const auto* predicate = subroutineFunction(compiled, "IsPositive");
+    const auto* main = mainFunction(compiled);
+    const auto* call = firstCallTo(*main, *predicate);
+    REQUIRE(call != nullptr);
+    CHECK(call->getType()->isIntegerTy(1));
+    REQUIRE(call->arg_size() == 1);
+}
+
+TEST_CASE("Apply orders nested calls left to right", "[codegen-calls]")
+{
+    auto compiled = compileSource(
+        "SUB Mul(a AS REAL, b AS REAL) AS REAL\n"
+        "RETURN a * b\n"
+        "END SUB\n"
+        "SUB Add(a AS REAL, b AS REAL) AS REAL\n"
+        "RETURN a + b\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "DIM x AS REAL\n"
+        "LET x = Add(Mul(2, 3), 4)\n"
+        "END SUB\n");
+
+    const auto* mul = subroutineFunction(compiled, "Mul");
+    const auto* add = subroutineFunction(compiled, "Add");
+    const auto* main = mainFunction(compiled);
+    const auto calls = callInstructionsIn(*main);
+    REQUIRE(calls.size() == 2);
+    CHECK(calls[0]->getCalledFunction() == mul);
+    CHECK(calls[1]->getCalledFunction() == add);
+}
+
 TEST_CASE("subroutine declaration reports a missing binding", "[codegen-calls]")
 {
     auto compiled = compileSource(

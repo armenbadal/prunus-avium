@@ -56,12 +56,6 @@ private:
         Array,
     };
 
-    // Կանչվող ենթածրագրի դերը՝ պրոցեդուրա կամ արժեք վերադարձնող ֆունկցիա։
-    enum class CalleeKind : std::uint8_t {
-        Procedure,
-        Function,
-    };
-
     // Լուծված կանչը՝ LLVM ֆունկցիայով և սիմվոլով։
     struct Callee {
         llvm::Function* function{};
@@ -150,7 +144,7 @@ private:
     llvm::AllocaInst* allocaInEntry(llvm::Type* type, std::string_view name);
     Storage* storage(SymbolId symbol);
     bool validSymbolId(SymbolId symbol) const;
-    std::expected<Callee, Error> resolveCallee(const Node& node, std::string_view name, CalleeKind kind) const;
+    std::expected<Callee, Error> resolveCallee(const Node& node, std::string_view name) const;
     std::expected<std::vector<llvm::Value*>, Error> emitArguments(const Node& node, const std::vector<Expression::Ptr>& arguments, const SubroutineSymbol& symbol);
     std::expected<RValue, Error> defaultValue(const Type& type);
     std::expected<void, Error> storeDefault(const Storage& storage);

@@ -2,7 +2,7 @@
 
 _Կազմված է 2026-11-26-ին՝ `src/`, `tests/`, `runtime/`, `specs/`, `book/` և `examples/` ամբողջական վերանայումից հետո։_
 
-_Թարմացված է 2026-12-04-ին՝ կոդի և թեստերի դեմ ստուգումից հետո. `cmake --build build`-ը և `ctest`-ը (8/8) անցնում են, `clang-format --dry-run --Werror`-ը՝ առանց խախտման։ Գրքի և specs-ի կետերը այս անգամ չեն ստուգվել։_
+_Թարմացված է 2026-12-04-ին՝ կոդի և թեստերի դեմ ստուգումից հետո. `cmake --build build`-ը և `ctest`-ը (9/9) անցնում են, `clang-format --dry-run --Werror`-ը՝ առանց խախտման։ Գրքի և specs-ի կետերը այս անգամ չեն ստուգվել։_
 
 ## 1. Ընթացիկ վիճակը
 
@@ -13,14 +13,14 @@ _Թարմացված է 2026-12-04-ին՝ կոդի և թեստերի դեմ ստ�
 - Սիմվոլների աղյուսակը, անունների լուծումը և տիպերի ստուգումը աշխատում են. `semantic_test.cxx`-ը ծածկում է հիմնական դեպքերը։
 - `avium-runtime`-ը C17 static library է. տեքստերի, զանգվածների, I/O-ի, `NUM`/`STR`/`LEN`-ի և runtime սխալների հիմքը կա։
 - Runtime ABI-ի C/LLVM layout-ի թեստը անցնում է (`ctest -R avium.runtime.abi`)։
-- `IRCodeGen`-ը սկզբնական հիմքի վրա ունի scalar lowering. աշխատում են target triple/DataLayout-ը, `RuntimeAbi`-ն, ենթածրագրերի նախնական հայտարարումը, C `main` wrapper-ը, `verifyModule`-ը, scalar `DIM`/`LET`/`RETURN`-ը, scalar արտահայտությունները (թվաբանություն, համեմատություններ, `AND`/`OR` short-circuit), `IF`/`ELSEIF`/`ELSE`-ը, `WHILE`-ը և `FOR`-ը։ Text-ը, զանգվածները և կանչերը դեռ unsupported են։
+- `IRCodeGen`-ը սկզբնական հիմքի վրա ունի scalar lowering. աշխատում են target triple/DataLayout-ը, `RuntimeAbi`-ն, ենթածրագրերի նախնական հայտարարումը, C `main` wrapper-ը, `verifyModule`-ը, scalar `DIM`/`LET`/`RETURN`-ը, scalar արտահայտությունները (թվաբանություն, համեմատություններ, `AND`/`OR` short-circuit), `IF`/`ELSEIF`/`ELSE`-ը, `WHILE`-ը, `FOR`-ը, scalar `CALL`-ը և scalar user `Apply`-ը։ Text-ը, զանգվածները և builtin-ների lowering-ը դեռ unsupported են։
 - Գրքի 1–6 գլուխները բովանդակալից են. 4–6 գլուխները հիմնականում համապատասխանում են ընթացիկ կոդին։
 
 ### Կարմիր վիճակ և հստակ թերություններ
 
 1. ✅ **(լուծված)** Թեստային build-ը կոտրված էր `tests/symbols_test.cxx`-ի պատճառով. այժմ օգտագործում է `VariableSymbol`-ով API-ն, build-ը անցնում է։
 2. ✅ **(լուծված)** Դատարկ `Main`-ի crash-ը. terminator-ի ստուգումը `ircodegen.cxx:716`-ում անվտանգ է (`block->empty() || ...`)։
-3. ⚠️ **(մասամբ լուծված)** Կոդի գեներացիան այժմ ունի scalar lowering. իրականացված են `Dim`, `Let`, `Return`, `If`, `While`, `For`, `Number`, `Boolean`, `Variable`, `Unary`, `Binary` (ներառյալ `\`, `MOD`, `^`, համեմատություններ և `AND`/`OR` short-circuit-ով)։ Դեռ «unsupported» են `Call`, `Apply`, `Text`։
+3. ⚠️ **(մասամբ լուծված)** Կոդի գեներացիան այժմ ունի scalar lowering. իրականացված են `Dim`, `Let`, `Return`, `If`, `While`, `For`, `Number`, `Boolean`, `Variable`, `Unary`, `Binary` (ներառյալ `\`, `MOD`, `^`, համեմատություններ և `AND`/`OR` short-circuit-ով), scalar `Call`-ը և scalar user `Apply`-ը։ Դեռ «unsupported» են `Text`-ը, զանգվածները և builtin-ների lowering-ը։
 4. ✅ **(լուծված)** `clang-format`-ի խախտումները չկան, ստուգումը անցնում է։
 5. **Փաստաթղթերը հետ են մնացել կոդից.**
    - `book/ch07-llvm-ir.md`-ը ավարտվում է «հաջորդիվ կսկսեմ պլանավորել ու իրականացնել» արտահայտությամբ. բուն `IRCodeGen`-ը չի նկարագրվում։
@@ -111,8 +111,10 @@ _Կարգավիճակ (2026-12-04). Փուլը հիմնականում ավարտ
 
 ### M3. Control flow և user subroutine-ներ
 
-Սա Փուլ 4–5-ն է։ _Control-flow մասը (Փուլ 1) ավարտված է. բաց են user
-subroutine-ների scalar կանչերը։ Մանրամասն պլանը՝
+Սա Փուլ 4–5-ն է։ _Control-flow մասը (Փուլ 1) և scalar `CALL`/`Apply`-ը
+հիմնականում ավարտված են. մնում են կարգի/բազմաարգումենտ թեստերը,
+forward/recursive/mutual execution-ը և բացասական դեպքերի ամբողջական
+ծածկույթը։ Մանրամասն պլանը՝
 [`ir-codegen-plan.md`](ir-codegen-plan.md)-ի «Փուլ 5․ user subroutine-ների
 կանչեր» բաժնում։ Այս փուլում սահմանափակվում ենք scalar պարամետրերով և
 վերադարձվող արժեքներով։_
@@ -121,9 +123,9 @@ subroutine-ների scalar կանչերը։ Մանրամասն պլանը՝
 - [x] `WHILE`՝ condition/body/exit block-երով։
 - [x] `FOR`՝ begin/end/step-ը մեկ անգամ հաշվարկել, counter-ը՝ slot-ում, դրական/բացասական քայլի `<=`/`>=`։
 - [x] `CALL`՝ procedure կանչ, առանց արդյունքի։
-- [ ] `Apply`՝ user function կանչ, `REAL`/`BOOL` անմիջական արդյունքով։
+- [x] `Apply`՝ user function կանչ, `REAL`/`BOOL` անմիջական արդյունքով։
 - [ ] Արգումենտների ձախից աջ հաշվարկ և բազմաթիվ scalar արգումենտներ։
-- [ ] Scalar պարամետրերի փոխանցում արժեքով և scalar return value։
+- [x] Scalar պարամետրերի փոխանցում արժեքով և scalar return value։
 - [ ] Forward, recursive և mutual calls՝ արդեն իսկ նախնական հայտարարումների հիմքի վրա։
 - [ ] Կանչերի սխալների և բացակայող binding-ների անվտանգ մշակում՝ `Error`-ով, առանց crash-ի։
 - [x] `definitelyReturns`-ի հետ համաձայնեցնել codegen-ի cleanup-ը. անհասանելի հրամանները բաց թողնել։

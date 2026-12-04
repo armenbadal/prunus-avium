@@ -239,6 +239,42 @@ TEST_CASE("executes early RETURN from loops", "[codegen-execution]")
     CHECK(jit.call("FindWhile") == 4.0);
 }
 
+TEST_CASE("executes scalar function calls", "[codegen-execution]")
+{
+    Jit jit{compileFunctions(
+        "SUB Add(a AS REAL, b AS REAL) AS REAL\n"
+        "RETURN a + b\n"
+        "END SUB\n"
+        "SUB Mul(a AS REAL, b AS REAL) AS REAL\n"
+        "RETURN a * b\n"
+        "END SUB\n"
+        "SUB Sum3(a AS REAL, b AS REAL, c AS REAL) AS REAL\n"
+        "RETURN a + b + c\n"
+        "END SUB\n"
+        "SUB IsPositive(x AS REAL) AS BOOL\n"
+        "IF x > 0 THEN\n"
+        "RETURN TRUE\n"
+        "END IF\n"
+        "RETURN FALSE\n"
+        "END SUB\n"
+        "SUB Choose(x AS REAL) AS REAL\n"
+        "IF IsPositive(x) THEN\n"
+        "RETURN 1\n"
+        "END IF\n"
+        "RETURN 0\n"
+        "END SUB\n"
+        "SUB Nested() AS REAL\n"
+        "RETURN Add(Mul(2, 3), 4)\n"
+        "END SUB\n")};
+
+    CHECK(jit.call("Add", {2.0, 3.0}) == 5.0);
+    CHECK(jit.call("Mul", {2.0, 3.0}) == 6.0);
+    CHECK(jit.call("Sum3", {1.0, 2.0, 3.0}) == 6.0);
+    CHECK(jit.call("Choose", {5.0}) == 1.0);
+    CHECK(jit.call("Choose", {-1.0}) == 0.0);
+    CHECK(jit.call("Nested") == 10.0);
+}
+
 TEST_CASE("executes procedure calls", "[codegen-execution]")
 {
     Jit jit{compileFunctions(

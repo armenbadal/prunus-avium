@@ -69,6 +69,13 @@ if(AVIUM_LLI_EXECUTABLE)
             -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/controlflow_smoke.bas
             -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/controlflow_smoke.ll
             -P ${CMAKE_CURRENT_SOURCE_DIR}/lli_smoke.cmake)
+    add_test(NAME ${PROJECT_NAME}.lli.calls
+        COMMAND ${CMAKE_COMMAND}
+            -DPRUNUS=$<TARGET_FILE:${PROJECT_NAME}>
+            -DLLI=${AVIUM_LLI_EXECUTABLE}
+            -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/calls_smoke.bas
+            -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/calls_smoke.ll
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/lli_smoke.cmake)
     set_tests_properties(${PROJECT_NAME}.lli.scalar ${PROJECT_NAME}.lli.controlflow
-        PROPERTIES TIMEOUT 60)
+        ${PROJECT_NAME}.lli.calls PROPERTIES TIMEOUT 60)
 endif()
