@@ -418,12 +418,13 @@ _`AND`/`OR` short-circuit-ը նախապես իրականացվել է Փուլ 3
 
 #### Կառավարման հոսքի մանրամասն պլան (Փուլ 1)
 
-_Կարգավիճակ (2026-12-04). Քայլ 0-3-ը կատարված են. baseline-ը՝ 7/7, harness-ը՝
+_Կարգավիճակ (2026-12-04). Քայլ 0-4-ը կատարված են. baseline-ը՝ 7/7, harness-ը՝
 `tests/test_codegen.hxx`-ում, `ircodegen`-ում ավելացված են `createBlock`,
 `emitScalar`, `emitCondition`, `emitReal`, `branchIfOpen` և
 `markUnreachableIfDead` helper-ները, `IF`/`ELSEIF`/`ELSE`-ը՝
-condition/then/next/merge block-երով, իսկ `WHILE`-ը՝ condition/body/exit
-block-երով և early return-ով։ Հաջորդը Քայլ 4-ն է՝ `FOR`-ը։_
+condition/then/next/merge block-երով, `WHILE`-ը՝ condition/body/exit
+block-երով, իսկ `FOR`-ը՝ մեկանգամյա bounds-երով և lazy increment block-ով։
+Հաջորդը Քայլ 5-ն է՝ `RETURN`/cleanup-ի ամրապնդումը։_
 
 ##### Նպատակ և սահման
 

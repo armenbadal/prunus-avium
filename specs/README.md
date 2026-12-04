@@ -88,7 +88,7 @@ driver-ը։ Այս կարգը նաև խորհուրդ է տալիս, թե որ �
 | 07 | AstLisp | [`07-astlisp-spec.md`](07-astlisp-spec.md) | `src/astlisp.*` | `tests/astlisp_test.cxx` | Ամբողջական |
 | 08 | Runtime library | [`08-runtime-spec.md`](08-runtime-spec.md) | `runtime/include/*.h`, `runtime/src/*.c` | `runtime/tests/*.c` | Ամբողջական |
 | 09 | Runtime ABI | [`09-runtimeabi-spec.md`](09-runtimeabi-spec.md) | `src/runtimeabi.*` | `tests/runtimeabi_test.cxx`, `tests/runtime_abi_probe.c` | Ամբողջական |
-| 10 | LLVM IR CodeGen | [`10-ircodegen-spec.md`](10-ircodegen-spec.md) | `src/ircodegen.*` | `tests/ircodegen_test.cxx`, `tests/codegen_scalar_test.cxx`, `tests/codegen_controlflow_test.cxx` | Մասնակի (scalar, IF/WHILE) |
+| 10 | LLVM IR CodeGen | [`10-ircodegen-spec.md`](10-ircodegen-spec.md) | `src/ircodegen.*` | `tests/ircodegen_test.cxx`, `tests/codegen_scalar_test.cxx`, `tests/codegen_controlflow_test.cxx` | Մասնակի (scalar control flow) |
 | 11 | Driver / CLI | [`11-driver-spec.md`](11-driver-spec.md) | `src/main.cxx` | առայժմ ուղղակի թեստ չկա | Մասնակի (մինիմալ CLI) |
 
 Լեզվի և քերականության նորմատիվ փաստաթղթերն են՝

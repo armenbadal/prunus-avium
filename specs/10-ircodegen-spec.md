@@ -305,7 +305,7 @@ RValue
 | `Let` | scalar store; text copy/move-assign; array element accessor | Մասնակի (scalar) |
 | `If`/`IfBranch` | condition/then/next/merge block-եր | Իրականացված (scalar) |
 | `While` | condition/body/exit block-եր | Իրականացված (scalar) |
-| `For` | begin/end/step մեկ անգամ, counter slot, `<=`/`>=` | Նախատեսված |
+| `For` | begin/end/step մեկ անգամ, counter slot, `<=`/`>=` | Իրականացված (scalar) |
 | `Call` | procedure call՝ առանց արդյունքի | Նախատեսված |
 | `Return` | scalar return slot կամ text result, ապա cleanup | Մասնակի (scalar) |
 | `Boolean` | `i1` constant | Իրականացված |
@@ -706,7 +706,7 @@ Codegen-ը **ՊԱՐՏԱՎՈՐ Է** վերադարձնի `Error` հետևյալ �
 | Unit | function signature, block-եր, runtime call-եր | `ircodegen_test.cxx`, `codegen_scalar_test.cxx` |
 | Structural | `verifyModule`, function/block count, PHI, branch | պետք է ընդլայնվի |
 | Scalar | թվաբանություն, համեմատություն, `NOT`, short-circuit | `codegen_scalar_test.cxx` |
-| Control flow | `IF`/`WHILE`/`FOR`, nested, early return | `IF`/`WHILE`-ը՝ `codegen_controlflow_test.cxx`; `FOR`-ը՝ հետագա |
+| Control flow | `IF`/`WHILE`/`FOR`, nested, early return | `codegen_controlflow_test.cxx` |
 | `DIM` semantics | scalar reset-ը՝ ստուգված, text/array-ը՝ հետագա | `codegen_scalar_test.cxx` |
 | Calls | forward/recursive/mutual, բազմաթիվ արգումենտներ | պետք է ավելացվի |
 | Text | literal, `&`, compare, copy/move, self-assignment | պետք է ավելացվի |
@@ -730,8 +730,8 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 
 - դատարկ `Main`-ը գեներացնում է վավեր module և C `main`,
 - բոլոր ենթածրագրերը նախապես հայտարարված են,
-- scalar `DIM`/`LET`/`RETURN`-ը, scalar արտահայտությունները, `IF`-ը և
-  `WHILE`-ը գեներացնում են վավեր IR,
+- scalar `DIM`/`LET`/`RETURN`-ը, scalar արտահայտությունները, `IF`-ը,
+  `WHILE`-ը և `FOR`-ը գեներացնում են վավեր IR,
 - ոչ-scalar կամ դեռ unsupported հանգույցը վերադարձնում է բացահայտ `Error`,
 - module-ը անցնում է `verifyModule`-ով,
 - `prunus.lli.scalar`-ը `lli`-ով կատարում է scalar ծրագիր և ստուգում ելքը։
@@ -760,12 +760,12 @@ ctest --test-dir build -R prunus.tests --output-on-failure
 - scalar `RETURN`-ը՝ scalar արտահայտություններով և cleanup-ով,
 - scalar `IF`/`ELSEIF`/`ELSE`-ը՝ nested, դատարկ և `RETURN` պարունակող ճյուղերով,
 - scalar `WHILE`-ը՝ condition/body/exit block-երով և early return-ով,
+- scalar `FOR`-ը՝ մեկանգամյա bounds-երով, դրական/բացասական step-ով և counter slot-ով,
 - unary/բինար թվաբանությունը, համեմատությունները և short-circuit-ը,
 - `lli` scalar smoke թեստը։
 
 Դեռ **ՆԱԽԱՏԵՍՎԱԾ** են.
 
-- `FOR`-ը,
 - user call-երը և `TEXT` result ABI-ն,
 - `TEXT` literal-ները, ownership-ը և builtin-ները,
 - զանգվածները,

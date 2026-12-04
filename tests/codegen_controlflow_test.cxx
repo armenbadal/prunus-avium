@@ -65,6 +65,68 @@ std::size_t returnCount(const llvm::Function& function)
     return count;
 }
 
+const llvm::FCmpInst* comparisonIn(const llvm::BasicBlock& block)
+{
+    for( const auto& instruction : block )
+        if( const auto* comparison = llvm::dyn_cast<llvm::FCmpInst>(&instruction) )
+            return comparison;
+    return nullptr;
+}
+
+const llvm::BinaryOperator* floatAddIn(const llvm::BasicBlock& block)
+{
+    for( const auto& instruction : block )
+        if( const auto* operation = llvm::dyn_cast<llvm::BinaryOperator>(&instruction);
+            operation != nullptr && operation->getOpcode() == llvm::Instruction::FAdd )
+            return operation;
+    return nullptr;
+}
+
+const llvm::BasicBlock* loopIncrement(const llvm::BasicBlock* condition)
+{
+    const auto* function = condition->getParent();
+    REQUIRE(function != nullptr);
+    for( const auto& block : *function ) {
+        const auto* terminator = block.getTerminator();
+        if( terminator == nullptr || terminator->getNumSuccessors() != 1 )
+            continue;
+        if( terminator->getSuccessor(0) == condition && floatAddIn(block) != nullptr )
+            return &block;
+    }
+    return nullptr;
+}
+
+struct ForShape {
+    const llvm::BasicBlock* condition{};
+    const llvm::BasicBlock* body{};
+    const llvm::BasicBlock* increment{};
+    const llvm::BasicBlock* exit{};
+    const llvm::FCmpInst* comparison{};
+    const llvm::BinaryOperator* addition{};
+};
+
+ForShape forShapeFrom(const llvm::BasicBlock* condition)
+{
+    ForShape shape;
+    shape.condition = condition;
+    REQUIRE(llvm::isa<llvm::CondBrInst>(shape.condition->getTerminator()));
+
+    const auto targets = successors(*shape.condition);
+    REQUIRE(targets.size() == 2);
+    shape.body = targets[0];
+    shape.exit = targets[1];
+    shape.increment = loopIncrement(shape.condition);
+    REQUIRE(shape.increment != nullptr);
+    shape.comparison = comparisonIn(*shape.condition);
+    shape.addition = floatAddIn(*shape.increment);
+    return shape;
+}
+
+ForShape forShape(const llvm::Function& function)
+{
+    return forShapeFrom(soleSuccessor(*bodyBlock(function)));
+}
+
 } // namespace
 
 TEST_CASE("IR code generator lowers a simple IF", "[ircodegen][codegen-controlflow]")
@@ -382,4 +444,167 @@ TEST_CASE("IR code generator recalculates a short-circuit WHILE condition", "[ir
     REQUIRE(branchTargets.size() == 2);
     CHECK(soleSuccessor(*branchTargets[0]) == conditionEntry);
     CHECK(soleSuccessor(*branchTargets[1]) == cleanupBlock(*function));
+}
+
+TEST_CASE("IR code generator lowers FOR step directions", "[ircodegen][codegen-controlflow]")
+{
+    SECTION("default step")
+    {
+        auto compiled = compileSource(
+            "SUB Main\n"
+            "FOR i = 1 TO 3\n"
+            "END FOR\n"
+            "END SUB\n");
+        const auto shape = forShape(*mainFunction(compiled));
+        REQUIRE(shape.comparison != nullptr);
+        CHECK(shape.comparison->getPredicate() == llvm::CmpInst::FCMP_OLE);
+        REQUIRE(shape.addition != nullptr);
+        const auto* step = llvm::dyn_cast<llvm::ConstantFP>(shape.addition->getOperand(1));
+        REQUIRE(step != nullptr);
+        CHECK(step->getValueAPF().convertToDouble() == 1.0);
+    }
+
+    SECTION("positive step")
+    {
+        auto compiled = compileSource(
+            "SUB Main\n"
+            "FOR i = 1 TO 5 STEP +2\n"
+            "END FOR\n"
+            "END SUB\n");
+        const auto shape = forShape(*mainFunction(compiled));
+        REQUIRE(shape.comparison != nullptr);
+        CHECK(shape.comparison->getPredicate() == llvm::CmpInst::FCMP_OLE);
+        REQUIRE(shape.addition != nullptr);
+        const auto* step = llvm::dyn_cast<llvm::ConstantFP>(shape.addition->getOperand(1));
+        REQUIRE(step != nullptr);
+        CHECK(step->getValueAPF().convertToDouble() == 2.0);
+    }
+
+    SECTION("negative step")
+    {
+        auto compiled = compileSource(
+            "SUB Main\n"
+            "FOR i = 5 TO 1 STEP -2\n"
+            "END FOR\n"
+            "END SUB\n");
+        const auto shape = forShape(*mainFunction(compiled));
+        REQUIRE(shape.comparison != nullptr);
+        CHECK(shape.comparison->getPredicate() == llvm::CmpInst::FCMP_OGE);
+        REQUIRE(shape.addition != nullptr);
+        const auto* step = llvm::dyn_cast<llvm::ConstantFP>(shape.addition->getOperand(1));
+        REQUIRE(step != nullptr);
+        CHECK(step->getValueAPF().convertToDouble() == -2.0);
+    }
+}
+
+TEST_CASE("IR code generator evaluates FOR bounds once", "[ircodegen][codegen-controlflow]")
+{
+    auto compiled = compileSource(
+        "SUB Main\n"
+        "DIM start AS REAL\n"
+        "DIM limit AS REAL\n"
+        "DIM count AS REAL\n"
+        "LET start = 1\n"
+        "LET limit = 3\n"
+        "FOR i = start TO limit\n"
+        "LET limit = 1\n"
+        "LET count = count + 1\n"
+        "END FOR\n"
+        "END SUB\n");
+    const auto* function = mainFunction(compiled);
+    REQUIRE(function != nullptr);
+
+    const auto shape = forShape(*function);
+    const auto preheaderLoads = loadsIn(*bodyBlock(*function));
+    const auto conditionLoads = loadsIn(*shape.condition);
+    const auto incrementLoads = loadsIn(*shape.increment);
+    REQUIRE(preheaderLoads.size() == 2);
+    REQUIRE(conditionLoads.size() == 1);
+    REQUIRE(incrementLoads.size() == 1);
+    CHECK(conditionLoads.front()->getPointerOperand() == incrementLoads.front()->getPointerOperand());
+    for( const auto* load : preheaderLoads )
+        CHECK(load->getPointerOperand() != conditionLoads.front()->getPointerOperand());
+}
+
+TEST_CASE("IR code generator uses the current FOR counter value", "[ircodegen][codegen-controlflow]")
+{
+    auto compiled = compileSource(
+        "SUB Main\n"
+        "FOR i = 1 TO 5\n"
+        "LET i = 10\n"
+        "END FOR\n"
+        "END SUB\n");
+    const auto shape = forShape(*mainFunction(compiled));
+    const auto conditionLoads = loadsIn(*shape.condition);
+    const auto incrementLoads = loadsIn(*shape.increment);
+    const auto bodyStores = storesIn(*shape.body);
+    REQUIRE(conditionLoads.size() == 1);
+    REQUIRE(incrementLoads.size() == 1);
+    REQUIRE(bodyStores.size() == 1);
+    CHECK(conditionLoads.front()->getPointerOperand() == incrementLoads.front()->getPointerOperand());
+    CHECK(conditionLoads.front()->getPointerOperand() == bodyStores.front()->getPointerOperand());
+}
+
+TEST_CASE("IR code generator keeps the FOR counter after zero iterations", "[ircodegen][codegen-controlflow]")
+{
+    auto compiled = compileSource(
+        "SUB Main\n"
+        "DIM x AS REAL\n"
+        "FOR i = 5 TO 1\n"
+        "END FOR\n"
+        "LET x = i\n"
+        "END SUB\n");
+    const auto shape = forShape(*mainFunction(compiled));
+    const auto conditionLoads = loadsIn(*shape.condition);
+    const auto exitLoads = loadsIn(*shape.exit);
+    const auto exitStores = storesIn(*shape.exit);
+    REQUIRE(conditionLoads.size() == 1);
+    REQUIRE(exitLoads.size() == 1);
+    REQUIRE(exitStores.size() == 1);
+    CHECK(exitLoads.front()->getPointerOperand() == conditionLoads.front()->getPointerOperand());
+}
+
+TEST_CASE("IR code generator keeps nested FOR blocks separate", "[ircodegen][codegen-controlflow]")
+{
+    auto compiled = compileSource(
+        "SUB Main\n"
+        "FOR i = 1 TO 3\n"
+        "FOR j = 1 TO 2\n"
+        "END FOR\n"
+        "END FOR\n"
+        "END SUB\n");
+    const auto* function = mainFunction(compiled);
+    REQUIRE(function != nullptr);
+
+    const auto outer = forShape(*function);
+    const auto inner = forShapeFrom(soleSuccessor(*outer.body));
+
+    CHECK(soleSuccessor(*inner.increment) == inner.condition);
+    CHECK(soleSuccessor(*inner.exit) == outer.increment);
+    CHECK(soleSuccessor(*outer.increment) == outer.condition);
+    CHECK(soleSuccessor(*outer.exit) == cleanupBlock(*function));
+}
+
+TEST_CASE("IR code generator branches FOR RETURN through cleanup", "[ircodegen][codegen-controlflow]")
+{
+    auto compiled = compileSource(
+        "SUB Find() AS REAL\n"
+        "FOR i = 1 TO 10\n"
+        "RETURN i\n"
+        "END FOR\n"
+        "RETURN 0\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "END SUB\n");
+    const auto* function = subroutine(compiled, "Find");
+    CHECK(function->size() == 6);
+    CHECK(returnCount(*function) == 1);
+
+    const auto* condition = soleSuccessor(*bodyBlock(*function));
+    const auto targets = successors(*condition);
+    REQUIRE(targets.size() == 2);
+    const auto* loopBody = targets[0];
+    const auto* exit = targets[1];
+    CHECK(soleSuccessor(*loopBody) == cleanupBlock(*function));
+    CHECK(soleSuccessor(*exit) == cleanupBlock(*function));
 }

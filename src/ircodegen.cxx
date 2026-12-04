@@ -353,9 +353,63 @@ std::expected<void, Error> IRCodeGen::emit(While& node)
     return {};
 }
 
+// FOR-ը պահում է counter-ը slot-ում և increment-ը ստեղծում է միայն անհրաժեշտության դեպքում։
 std::expected<void, Error> IRCodeGen::emit(For& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    if( node._parameter == nullptr || node._begin == nullptr || node._end == nullptr || node._step == nullptr )
+        return std::unexpected(Error{node.line, "IR code generation requires complete FOR bounds"});
+
+    const auto symbolId = _model.symbol(node._parameter->id());
+    if( !symbolId )
+        return std::unexpected(Error{node._parameter->line, "IR code generation requires a FOR counter symbol"});
+    auto* counter = storage(*symbolId);
+    if( counter == nullptr )
+        return std::unexpected(Error{node._parameter->line, "IR code generation requires FOR counter storage"});
+    if( counter->type->isArray() || counter->type->base()._name != ScalarType::Name::Real )
+        return std::unexpected(Error{node._parameter->line, "IR code generation requires a REAL FOR counter"});
+
+    auto begin = emitReal(*node._begin);
+    if( !begin )
+        return std::unexpected(std::move(begin.error()));
+    auto end = emitReal(*node._end);
+    if( !end )
+        return std::unexpected(std::move(end.error()));
+
+    const double stepValue = node._step->_value;
+    auto* valueType = fromCerasusType(counter->type->base());
+    auto* step = llvm::ConstantFP::get(valueType, stepValue);
+    const bool ascending = stepValue > 0.0;
+
+    _builder.CreateStore(*begin, counter->slot);
+
+    auto* condition = createBlock("for.cond");
+    auto* body = createBlock("for.body");
+    auto* exit = createBlock("for.exit");
+    branchIfOpen(condition);
+
+    _builder.SetInsertPoint(condition);
+    auto* current = _builder.CreateLoad(valueType, counter->slot, "for.counter");
+    auto* predicate = ascending
+        ? _builder.CreateFCmpOLE(current, *end, "for.condition")
+        : _builder.CreateFCmpOGE(current, *end, "for.condition");
+    _builder.CreateCondBr(predicate, body, exit);
+
+    _builder.SetInsertPoint(body);
+    if( auto result = emit(*node._body); !result )
+        return result;
+
+    if( !currentBlockTerminated() ) {
+        auto* increment = createBlock("for.inc");
+        _builder.CreateBr(increment);
+        _builder.SetInsertPoint(increment);
+        auto* nextValue = _builder.CreateLoad(valueType, counter->slot, "for.counter");
+        auto* next = _builder.CreateFAdd(nextValue, step, "for.next");
+        _builder.CreateStore(next, counter->slot);
+        _builder.CreateBr(condition);
+    }
+
+    _builder.SetInsertPoint(exit);
+    return {};
 }
 
 std::expected<void, Error> IRCodeGen::emit(Call& node)
