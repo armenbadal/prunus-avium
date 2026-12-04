@@ -120,7 +120,7 @@ subroutine-ների scalar կանչերը։ Մանրամասն պլանը՝
 - [x] `IF`/`ELSEIF`/`ELSE`՝ condition/then/next/merge block-երով. terminator-ից հետո այլևս հրաման չավելացնել։
 - [x] `WHILE`՝ condition/body/exit block-երով։
 - [x] `FOR`՝ begin/end/step-ը մեկ անգամ հաշվարկել, counter-ը՝ slot-ում, դրական/բացասական քայլի `<=`/`>=`։
-- [ ] `CALL`՝ procedure կանչ, առանց արդյունքի։
+- [x] `CALL`՝ procedure կանչ, առանց արդյունքի։
 - [ ] `Apply`՝ user function կանչ, `REAL`/`BOOL` անմիջական արդյունքով։
 - [ ] Արգումենտների ձախից աջ հաշվարկ և բազմաթիվ scalar արգումենտներ։
 - [ ] Scalar պարամետրերի փոխանցում արժեքով և scalar return value։

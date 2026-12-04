@@ -424,9 +424,19 @@ std::expected<void, Error> IRCodeGen::emit(For& node)
     return {};
 }
 
+// CALL-ը գեներացնում է procedure call՝ արգումենտները ձախից աջ հաշվարկելով։
 std::expected<void, Error> IRCodeGen::emit(Call& node)
 {
-    return std::unexpected(unsupportedNode(node));
+    auto callee = resolveCallee(node, node._callee, CalleeKind::Procedure);
+    if( !callee )
+        return std::unexpected(std::move(callee.error()));
+
+    auto arguments = emitArguments(node, node._arguments, *callee->symbol);
+    if( !arguments )
+        return std::unexpected(std::move(arguments.error()));
+
+    _builder.CreateCall(callee->function, *arguments);
+    return {};
 }
 
 // RETURN-ը գրում է return slot-ում և անցնում cleanup։

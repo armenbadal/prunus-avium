@@ -111,14 +111,12 @@ TEST_CASE("IR code generator declares and emits every subroutine before the C en
     CHECK(llvm::isa<llvm::ReturnInst>(cleanup->getTerminator()));
 }
 
-TEST_CASE("IR code generator returns an error for an unsupported AST node", "[ircodegen]")
+TEST_CASE("IR code generator returns an error for an unsupported TEXT declaration", "[ircodegen]")
 {
-    auto helper = node<Subroutine>("Helper", NodeList<Parameter>{}, nullptr,
-        node<Sequence>(NodeList<Statement>{}, 4), 4);
-    auto call = node<Call>("Helper", NodeList<Expression>{}, 4);
+    auto declaration = test::scalarDeclaration("text", ScalarType::Name::Text, 4);
     auto main = node<Subroutine>("Main", NodeList<Parameter>{}, nullptr,
-        node<Sequence>(NodeList<Statement>{std::move(call)}, 1), 1);
-    auto program = node<Program>(NodeList<Subroutine>{std::move(helper), std::move(main)}, 1);
+        node<Sequence>(NodeList<Statement>{std::move(declaration)}, 1), 1);
+    auto program = node<Program>(NodeList<Subroutine>{std::move(main)}, 1);
     SymbolTable symbols;
     SemanticModel model;
     Diagnostics diagnostics;
@@ -131,5 +129,5 @@ TEST_CASE("IR code generator returns an error for an unsupported AST node", "[ir
 
     REQUIRE_FALSE(result);
     CHECK(std::get<0>(result.error()) == 4);
-    CHECK(std::get<1>(result.error()) == "IR code generation does not support this AST node");
+    CHECK(std::get<1>(result.error()).find("scalar storage only") != std::string::npos);
 }

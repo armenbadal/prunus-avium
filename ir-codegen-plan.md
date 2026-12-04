@@ -1064,6 +1064,11 @@ block-ում, իսկ վերջնական call-ը՝ վերջին արտահայտ�
 
 ##### Քայլ 2. `CALL`՝ procedure կանչ
 
+_Կարգավիճակ (2026-12-04). `emit(Call&)`-ը միացված է resolver-ին և
+`emitArguments`-ին. procedure call-ը գեներացվում է առանց արդյունքի, իսկ
+ձախից աջ և nested control-flow թեստերը անցնում են։ `Apply`-ը դեռ
+`unsupportedNode` է։_
+
 Տևողությունը՝ ~1 օր։
 
 `emit(Call&)`-ը.

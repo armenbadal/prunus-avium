@@ -239,6 +239,21 @@ TEST_CASE("executes early RETURN from loops", "[codegen-execution]")
     CHECK(jit.call("FindWhile") == 4.0);
 }
 
+TEST_CASE("executes procedure calls", "[codegen-execution]")
+{
+    Jit jit{compileFunctions(
+        "SUB Touch(x AS REAL)\n"
+        "DIM y AS REAL\n"
+        "LET y = x + 1\n"
+        "END SUB\n"
+        "SUB Run() AS REAL\n"
+        "CALL Touch 5\n"
+        "RETURN 7\n"
+        "END SUB\n")};
+
+    CHECK(jit.call("Run") == 7.0);
+}
+
 TEST_CASE("executes nested loops and repeated DIM", "[codegen-execution]")
 {
     Jit jit{compileFunctions(

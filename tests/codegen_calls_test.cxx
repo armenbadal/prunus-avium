@@ -43,6 +43,71 @@ TEST_CASE("call harness locates AST call and apply nodes", "[codegen-calls]")
     CHECK(foundApply->line == 9);
 }
 
+TEST_CASE("CALL emits a procedure call without arguments", "[codegen-calls]")
+{
+    auto compiled = compileSource(
+        "SUB Touch\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "CALL Touch\n"
+        "END SUB\n");
+
+    const auto* touch = subroutineFunction(compiled, "Touch");
+    const auto* main = mainFunction(compiled);
+    const auto* call = firstCallTo(*main, *touch);
+    REQUIRE(call != nullptr);
+    CHECK(call->getType()->isVoidTy());
+    CHECK(call->arg_empty());
+    CHECK(call->getCalledFunction() == touch);
+    CHECK(callInstructionsIn(*main).size() == 1);
+}
+
+TEST_CASE("CALL evaluates and passes multiple scalar arguments", "[codegen-calls]")
+{
+    auto compiled = compileSource(
+        "SUB Note(a AS REAL, b AS REAL)\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "CALL Note 1 + 2, 3 * 4\n"
+        "END SUB\n");
+
+    const auto* note = subroutineFunction(compiled, "Note");
+    const auto* main = mainFunction(compiled);
+    const auto* call = firstCallTo(*main, *note);
+    REQUIRE(call != nullptr);
+    CHECK(call->getType()->isVoidTy());
+    REQUIRE(call->arg_size() == 2);
+    CHECK(call->getArgOperand(0)->getType()->isDoubleTy());
+    CHECK(call->getArgOperand(1)->getType()->isDoubleTy());
+}
+
+TEST_CASE("CALL works inside nested control flow", "[codegen-calls]")
+{
+    auto compiled = compileSource(
+        "SUB Note(x AS REAL)\n"
+        "END SUB\n"
+        "SUB Main\n"
+        "DIM i AS REAL\n"
+        "IF TRUE THEN\n"
+        "CALL Note 1\n"
+        "END IF\n"
+        "WHILE i < 1\n"
+        "CALL Note 2\n"
+        "LET i = i + 1\n"
+        "END WHILE\n"
+        "FOR j = 1 TO 2\n"
+        "CALL Note 3\n"
+        "END FOR\n"
+        "END SUB\n");
+
+    const auto* note = subroutineFunction(compiled, "Note");
+    const auto* main = mainFunction(compiled);
+    const auto calls = callInstructionsIn(*main);
+    REQUIRE(calls.size() == 3);
+    for( const auto* call : calls )
+        CHECK(call->getCalledFunction() == note);
+}
+
 TEST_CASE("subroutine declaration reports a missing binding", "[codegen-calls]")
 {
     auto compiled = compileSource(
