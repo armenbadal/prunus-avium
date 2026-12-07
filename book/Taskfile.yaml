@@ -29,13 +29,6 @@ tasks:
         pandoc \
           ch01-introduction.md \
           ch02-language.md \
-          ch03-compiler.md \
-          ch04-ast.md \
-          ch05-parsing.md \
-          ch06-semantic.md \
-          ch07-llvm-ir.md \
-          ch08-running.md \
-          ch09-projects.md \
           --standalone \
           --syntax-definition=publish/cerasus.xml \
           --syntax-highlighting=publish/tango-black-white.theme \
